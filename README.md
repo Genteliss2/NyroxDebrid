@@ -1,53 +1,53 @@
 # NyroxDebrid
 
-Application Windows pour utiliser des **IA en local**, directement sur votre ordinateur.
-NyroxDebrid accepte les modèles dits **« abliterated »** ou **« uncensored »**.
+A Windows app to run **AI models locally**, right on your own computer.
+NyroxDebrid works with **"abliterated"** and **"uncensored"** models.
 
-> ⚠️ **Projet vibe-codé** : le code a été écrit avec l'aide d'une intelligence artificielle, puis relu et
-> vérifié par un humain. Il peut malgré tout contenir des bugs ou des problèmes. Gardez des sauvegardes
-> de vos données importantes.
+> ⚠️ **Vibe-coded project**: the code was written with the help of an AI, then reviewed and checked by a
+> human. It may still contain bugs or issues. Keep backups of your important data.
 
-## Fonctionnalités
-- Conversations avec des modèles d'IA qui tournent sur votre PC (moteur [llama.cpp](https://github.com/ggml-org/llama.cpp), CUDA ou Vulkan).
-- Bibliothèque de modèles GGUF (Hugging Face) : recherche, téléchargement, renommage, déplacement, suppression.
-- Réglages automatiques selon votre matériel : répartition entre plusieurs cartes graphiques et la mémoire vive.
-- Mémoire de conversation avec résumé automatique quand le contexte se remplit.
-- Lecture de documents (PDF, etc.) et d'images (modèles avec vision).
-- Outils de l'IA sur l'ordinateur, avec demande d'autorisation et garde-fous de sécurité.
-- Recherche Internet par l'IA (DuckDuckGo), terminal intégré, 7 thèmes, Discord Rich Presence (désactivé par défaut).
+> 🇫🇷 **Language**: the app interface is currently in **French only**. An English version is planned.
+
+## Features
+- Chat with AI models running on your PC ([llama.cpp](https://github.com/ggml-org/llama.cpp) engine, CUDA or Vulkan).
+- GGUF model library (Hugging Face): search, download, rename, move, delete.
+- Automatic tuning for your hardware: split across several graphics cards and system RAM.
+- Conversation memory with automatic summaries when the context fills up.
+- Reads documents (PDF, etc.) and images (vision models).
+- AI tools on your computer, with permission requests and safety guards.
+- Web search by the AI (DuckDuckGo), built-in terminal, 7 themes, Discord Rich Presence (off by default).
 
 ## Installation
-Téléchargez `NyroxDebrid-Setup-<version>.exe` dans les [Releases](https://github.com/Genteliss2/NyroxDebrid/releases) et lancez-le.
+Download `NyroxDebrid-Setup-<version>.exe` from the [Releases](https://github.com/Genteliss2/NyroxDebrid/releases) page and run it.
 
-> ℹ️ **Avertissement Windows « éditeur inconnu »** : l'installateur n'est pas signé numériquement, car un
-> certificat de signature coûte environ 200 € par an, ce qui n'est pas possible pour un logiciel offert
-> gratuitement. Windows SmartScreen (ou un antivirus) peut donc afficher un avertissement : c'est un faux
-> positif lié à l'absence de signature, pas à un virus. Cliquez sur « Informations complémentaires » puis
-> « Exécuter quand même ». Le code source complet est disponible ici pour vérification.
+> ℹ️ **Windows "unknown publisher" warning**: the installer is not digitally signed, because a code-signing
+> certificate costs around $200 per year, which isn't possible for software given away for free. Windows
+> SmartScreen (or an antivirus) may therefore show a warning: it's a false positive caused by the missing
+> signature, not a virus. Click "More info", then "Run anyway". The full source code is available here for review.
 
-## Configuration conseillée
-- Windows 10 ou 11, 64 bits.
-- Carte graphique NVIDIA (CUDA) recommandée ; les autres cartes passent par Vulkan.
-- Assez de mémoire (carte graphique + RAM) pour le modèle choisi.
+## Recommended setup
+- Windows 10 or 11, 64-bit.
+- NVIDIA graphics card (CUDA) recommended; other cards use Vulkan.
+- Enough memory (GPU + RAM) for the model you choose.
 
-## Construire depuis les sources
+## Build from source
 ```
 npm install
-npm start          # lancer en développement
-npm run setup      # créer l'installateur Windows
+npm start          # run in development mode
+npm run setup      # build the Windows installer
 ```
 
-## Données et vie privée
-Vos conversations, documents et images restent sur votre ordinateur. NyroxDebrid ne collecte aucune
-donnée. Les seuls accès à Internet sont détaillés dans [MENTIONS-LEGALES.txt](MENTIONS-LEGALES.txt).
+## Data and privacy
+Your conversations, documents and images stay on your computer. NyroxDebrid collects no data.
+The only Internet connections are listed in [MENTIONS-LEGALES.txt](MENTIONS-LEGALES.txt) (in French).
 
-## Responsabilité
-NyroxDebrid ne fournit aucun modèle d'IA. **L'utilisateur est seul responsable** du choix des modèles qu'il
-installe, du respect de leur licence, de l'usage qu'il fait du logiciel et des contenus générés, ainsi que
-du respect des lois de son pays.
+## Responsibility
+NyroxDebrid does not ship any AI model. **The user is solely responsible** for the models they install,
+for complying with their licenses, for how they use the software and the content it generates, and for
+complying with the laws of their country.
 
-## Licence
-[PolyForm Noncommercial 1.0.0](LICENSE.txt) : utilisation, modification et partage libres pour tout usage
-**non commercial**. Toute utilisation commerciale est interdite sans l'accord écrit de l'auteur.
+## License
+[PolyForm Noncommercial 1.0.0](LICENSE.txt): free to use, modify and share for any **noncommercial**
+purpose. Any commercial use is forbidden without the author's written permission.
 
 Copyright (c) 2026 Genteliss2
