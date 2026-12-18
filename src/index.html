@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:">
+  <title>NyroxDebrid</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" id="hljs-dark" href="../node_modules/@highlightjs/cdn-assets/styles/github-dark-dimmed.min.css">
+  <link rel="stylesheet" id="hljs-light" href="../node_modules/@highlightjs/cdn-assets/styles/github.min.css" disabled>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="titlebar">
+    <div class="brand"><button id="brand-home" class="brand-home" title="Accueil : nouvelle session rapide"><img src="../assets/icon.png" alt=""><span>NyroxDebrid</span></button>
+    </div>
+    <button id="btn-relaunch" class="relaunch-btn hidden" title="Une mise à jour a été appliquée : relancer l’application pour l’utiliser">↻ Relancer pour appliquer la mise à jour</button>
+    <div id="tabs"></div>
+    <div class="new-tab-wrap">
+      <button id="btn-new-tab" class="icon-btn" title="Nouvel onglet (Ctrl+T)">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div id="new-tab-menu" class="menu hidden">
+        <button data-act="new-chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>Nouveau chat <kbd>Ctrl+T</kbd></button>
+        <button data-act="new-terminal"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></svg>Nouveau terminal <kbd>Ctrl+Maj+T</kbd></button>
+        <button data-act="new-quick"><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Session rapide (nouveau dossier)</button>
+      </div>
+    </div>
+    <div class="drag-fill"></div>
+  </header>
+
+  <div id="main">
+    <aside id="sidebar">
+
+      <div class="side-section">
+        <div class="side-label">Projet</div>
+        <button id="btn-project" class="project-btn" title="Changer de dossier (Ctrl+O)">
+          <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+          <span id="project-name">Choisir un dossier…</span>
+        </button>
+        <div id="project-path" class="muted small ellipsis"></div>
+        <button id="btn-ephemeral" class="project-btn ephemeral-btn" title="Session éphémère : rien n'est enregistré, tout est oublié à la fermeture (comme une navigation privée) · Ctrl+Maj+N">
+          <svg viewBox="0 0 24 24"><path d="M3 11h18M5 11l1.5-5h11L19 11M8 15a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM16 15a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM10.5 17.5h3"/></svg>
+          <span>Session éphémère</span>
+        </button>
+      </div>
+
+      <div class="side-section">
+        <div class="side-label">Récents</div>
+        <div id="recents" class="list"></div>
+      </div>
+
+      <div class="side-section grow">
+        <div class="side-label row">Historique
+          <button id="btn-refresh-hist" class="icon-btn tiny" title="Rafraîchir"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg></button>
+        </div>
+        <div class="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="hist-search" placeholder="Rechercher" title="Entrée : recherche dans tout le texte des conversations" spellcheck="false">
+        </div>
+        <button id="btn-new-conv" class="plus-btn" title="Nouvelle conversation">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <div id="history" class="list scroll"></div>
+      </div>
+
+      <div class="side-footer">
+        <button id="btn-settings" class="icon-btn" title="Paramètres (bientôt disponible)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <section id="workspace">
+      <div id="welcome" class="welcome">
+        <img src="../assets/icon.png" alt="">
+        <h1>Bienvenue dans NyroxDebrid</h1>
+        <p>Démarrez une conversation tout de suite, ou ouvrez un dossier de projet.</p>
+        <div class="welcome-actions">
+          <button id="btn-welcome-chat" class="primary">Nouveau chat</button>
+          <button id="btn-welcome-open" class="ghost big">Ouvrir un dossier</button>
+        </div>
+        <div id="welcome-recents" class="welcome-recents"></div>
+      </div>
+    </section>
+  </div>
+
+  <footer id="statusbar">
+    <span id="sb-state" class="pill"><i class="dot"></i><b>Prêt</b></span>
+    <span id="sb-cwd" class="sb-item ellipsis"></span>
+    <span class="spacer"></span>
+    <span id="sb-model" class="sb-item"></span>
+    <span id="sb-context" class="sb-item"></span>
+    <span id="sb-cost" class="sb-item"></span>
+    <span id="sb-limit" class="sb-item"></span>
+    <span id="sb-hotkey" class="sb-item muted"></span>
+  </footer>
+
+  <div id="toasts"></div>
+
+  <!-- Visionneuse : une image de la session agrandie à la taille de la fenêtre -->
+  <div id="lightbox" class="lb-closed" role="dialog" aria-label="Image agrandie"><img alt=""></div>
+
+  <!-- Bibliothèque de modèles (catalogue Ollama) -->
+  <div id="lib-catcher" class="hidden"></div>
+  <div id="lib" class="lib-closed" role="dialog" aria-label="Bibliothèque de modèles">
+    <div class="lib-head">
+      <div><h2>Bibliothèque de modèles</h2><span class="lib-sub">Catalogue Ollama · trouvez et installez une IA locale</span></div>
+      <div class="lib-src"><button data-src="ollama" class="on" title="Modèles d'origine du catalogue Ollama">Originals</button><button data-src="hf" title="Modèles sans refus (abliterated / uncensored) publiés sur Hugging Face">Abliterated</button></div>
+      <button class="st-close lib-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="lib-search search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="lib-q" placeholder="Rechercher un modèle (qwen, gemma, llama, mistral…)" spellcheck="false">
+    </div>
+    <div class="lib-list"></div>
+  </div>
+
+  <!-- Moniteur de performances de l'IA locale -->
+  <div id="perf-catcher" class="hidden"></div>
+  <div id="perf" class="perf-closed" role="dialog" aria-label="Performances de l'IA">
+    <div class="pf-head">
+      <div><h2>Performances</h2><span class="pf-model"></span></div>
+      <span class="pf-state"><i></i><b></b></span>
+    </div>
+    <div class="pf-body"></div>
+  </div>
+
+  <!-- Paramètres : panneau flottant ancré sur l'engrenage (data-cfg = réglage enregistré, partagé entre le PC et l'iPhone) -->
+  <div id="settings-catcher" class="hidden"></div>
+  <div id="settings" class="st-closed" role="dialog" aria-label="Paramètres">
+    <div class="st-head">
+      <h2>Paramètres</h2>
+      <button class="st-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="st-body">
+      <div class="st-group-label">Général</div>
+      <div class="st-group">
+        <div class="st-row"><div class="st-ico" style="--c:#0a84ff"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1011.4 0"/></svg></div><span>Lancer au démarrage de Windows</span><label class="toggle"><input type="checkbox" data-cfg="autoStart"><i></i></label></div>
+        <div class="st-row"><div class="st-ico" style="--c:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M4 15h16M7 19h10M12 4v8M9 9l3 3 3-3"/></svg></div><span>Réduire près de l'horloge à la fermeture<small class="st-sub">Désactivé : fermer la fenêtre quitte NyroxDebrid</small></span><label class="toggle"><input type="checkbox" data-cfg="closeToTray" checked><i></i></label></div>
+        <div class="st-row"><div class="st-ico" style="--c:#30b0c7"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><span>Langue<small class="st-sub">Autres langues bientôt disponibles</small></span><select class="st-select" disabled><option>Français</option></select></div>
+      </div>
+
+      <div class="st-group-label">Apparence</div>
+      <div class="st-group">
+        <div class="st-row col"><div class="st-row-top"><div class="st-ico" style="--c:#8e8e93"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18V3z"/><circle cx="12" cy="12" r="9"/></svg></div><span>Thème</span></div>
+          <button id="theme-bar" class="theme-bar">
+            <span class="th-sw"></span><span class="th-name"></span>
+            <svg class="th-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div id="theme-list" class="theme-list"></div>
+        </div>
+        <div class="st-row"><div class="st-ico" style="--c:#ff9f0a"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></div><span>Couleur d'accent</span>
+          <div class="swatches" data-cfg="accent"><button class="on" data-v="" title="Couleur du thème" style="--s:#ff2d3b"></button><button data-v="#0a84ff" style="--s:#0a84ff"></button><button data-v="#30d158" style="--s:#30d158"></button><button data-v="#bf5af2" style="--s:#bf5af2"></button><button data-v="#ff375f" style="--s:#ff375f"></button></div>
+        </div>
+        <div class="st-row"><div class="st-ico" style="--c:#64d2ff"><svg viewBox="0 0 24 24"><path d="M4 18L9 6l5 12M6 14h6M15 18l3-7 3 7"/></svg></div><span>Taille du texte</span><input type="range" class="st-range" min="12" max="18" value="14" data-cfg="textSize"></div>
+        <div class="st-row"><div class="st-ico" style="--c:#ff453a"><svg viewBox="0 0 24 24"><path d="M5 12h3l2-6 4 12 2-6h3"/></svg></div><span>Réduire les animations</span><label class="toggle"><input type="checkbox" data-cfg="reduceMotion"><i></i></label></div>
+      </div>
+
+      <div class="st-group-label">IA</div>
+      <div class="st-group">
+        <div class="st-row"><div class="st-ico" style="--c:#30d158"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z"/></svg></div><span>Permissions par défaut<small class="st-sub">Pour les nouvelles conversations</small></span><select class="st-select" data-cfg="permissionMode"><option value="manual">Demander</option><option value="acceptEdits">Accepter les modifs</option><option value="plan">Plan</option><option value="auto">Mode auto</option></select></div>
+        <div class="st-row"><div class="st-ico" style="--c:#2dd4bf"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></div><span>IA locale au démarrage<small class="st-sub">Reprend la dernière IA locale utilisée et lance sa vérification</small></span><label class="toggle"><input type="checkbox" id="st-local-startup" data-cfg="localAtStartup" checked><i></i></label></div>
+        <div class="st-row" title="Plus elle est grande, plus l’IA se souvient de la conversation et des documents, mais plus elle peut être lente (au-delà de la carte graphique, la mémoire de l’ordinateur est utilisée)."><div class="st-ico" style="--c:#64d2ff"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/></svg></div><span>Mémoire de conversation</span><select id="st-ctx" class="st-select"><option value="auto">Automatique (32k minimum)</option><option value="65536">Grande (64k)</option><option value="131072">Très grande (128k)</option><option value="262144">Maximale (256k)</option></select></div>
+        <div class="st-row" title="Rapide : réponses immédiates, sans réflexion. Normal : l’IA réfléchit avant de répondre. Approfondi : elle réfléchit plus, vérifie ses calculs avec un outil et relit sa réponse — plus lent, mais moins d’erreurs. Expert : en plus, elle prouve son code en le testant et fait une relecture critique complète avant de conclure — nettement plus lent."><div class="st-ico" style="--c:#bf5af2"><svg viewBox="0 0 24 24"><path d="M12 5a3 3 0 00-5.6 1.5A3 3 0 004 11a3 3 0 001.5 5A3 3 0 0012 18zM12 5a3 3 0 015.6 1.5A3 3 0 0120 11a3 3 0 01-1.5 5A3 3 0 0112 18z"/></svg></div><span>Niveau de réflexion</span><select id="st-think" class="st-select"><option value="rapide">Rapide</option><option value="normal">Normal</option><option value="approfondi">Approfondi (moins d’erreurs)</option><option value="expert">Expert (lent, vérifie et se relit)</option></select></div>
+        <div class="st-row hidden" id="st-split-row" title="Plusieurs cartes graphiques : Layer Split répartit les couches du modèle entre les cartes (le plus sûr). Tensor Split répartit chaque matrice entre les cartes pour qu’elles calculent ensemble (expérimental, selon le modèle)."><div class="st-ico" style="--c:#30d158"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="7" height="14" rx="1.5"/><rect x="14" y="5" width="7" height="14" rx="1.5"/><path d="M10 12h4"/></svg></div><span>Répartition multi-GPU<small class="st-sub" id="st-split-sub">Appliquée au prochain chargement de l’IA</small></span><select id="st-split" class="st-select"><option value="layer">Layer Split (couches)</option><option value="tensor">Tensor Split (expérimental)</option></select></div>
+        <button id="btn-ia-ma" class="st-row st-link" title="Modifier les consignes de l'IA"><div class="st-ico" style="--c:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div><span>Caractéristique IA<small>Consignes données à l'IA au début de chaque nouvelle session</small></span><svg class="st-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button id="btn-memoire" class="st-row st-link" title="Voir et corriger ce dont l'IA se souvient"><div class="st-ico" style="--c:#ff375f"><svg viewBox="0 0 24 24"><path d="M9.5 3A3.5 3.5 0 006 6.5 3.5 3.5 0 003.5 10a3.5 3.5 0 001 6.2A3.5 3.5 0 008 21h1.5V3zM14.5 3A3.5 3.5 0 0118 6.5a3.5 3.5 0 012.5 3.5 3.5 3.5 0 01-1 6.2A3.5 3.5 0 0116 21h-1.5V3z"/></svg></div><span>Mémoire de l'IA<small>Ce dont l'IA se souvient d'une session à l'autre</small></span><svg class="st-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+
+      <div class="st-group-label">Notifications</div>
+      <div class="st-group">
+        <div class="st-row"><div class="st-ico" style="--c:#ff375f"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0"/></svg></div><span>Notifications<small class="st-sub">Fin de tâche, autorisation ou question de l'IA</small></span><label class="toggle"><input type="checkbox" data-cfg="notifyDone" checked><i></i></label></div>
+        <div class="st-row"><div class="st-ico" style="--c:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg></div><span>Sons</span><label class="toggle"><input type="checkbox" data-cfg="sounds"><i></i></label></div>
+      </div>
+
+      <div class="st-group-label">Plugins</div>
+      <div class="st-group">
+        <div class="st-row"><div class="st-ico" style="--c:#5865f2"><svg viewBox="0 0 24 24"><path d="M8 7.5c2.6-.8 5.4-.8 8 0M7.5 16.5c2.8 1 6.2 1 9 0M6 6.5C4 9.5 3.6 13 4.2 16.8c1.5 1.1 3 1.8 4.4 2.2l1-1.8M18 6.5c2 3 2.4 6.5 1.8 10.3-1.5 1.1-3 1.8-4.4 2.2l-1-1.8"/><circle cx="9.5" cy="12.5" r="1.2"/><circle cx="14.5" cy="12.5" r="1.2"/></svg></div><span>Discord Rich Presence<small class="st-sub">Affiche sur ton profil Discord le modèle utilisé et la durée (jamais tes conversations)</small></span><label class="toggle"><input type="checkbox" data-cfg="discordOn" checked><i></i></label></div>      </div>
+
+      <div class="st-group-label">Raccourcis</div>
+      <div class="st-group">
+        <div class="st-row"><div class="st-ico" style="--c:#8e8e93"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></div><span>Afficher / masquer NyroxDebrid</span><span class="keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>C</kbd></span></div>
+        <div class="st-row"><div class="st-ico" style="--c:#8e8e93"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg></div><span>Nouvelle session éphémère</span><span class="keys"><kbd>Ctrl</kbd><kbd>Maj</kbd><kbd>N</kbd></span></div>
+      </div>
+
+      <div class="st-group-label">Compagnon iPhone</div>
+      <div class="st-group" id="st-mobile">
+        <div class="st-row"><div class="st-ico" style="--c:#7c83ff"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></div><span>Accès depuis l'iPhone<small class="st-sub" id="st-mobile-sub">Utiliser NyroxDebrid depuis un téléphone connecté au même Wi-Fi</small></span><label class="toggle"><input type="checkbox" id="st-mobile-on"><i></i></label></div>
+        <button id="st-mobile-pair" class="st-row st-link hidden"><div class="st-ico" style="--c:#30d158"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></div><span>Appairer un appareil<small id="st-mobile-code">Affiche un QR code et un code à 6 chiffres, valables 5 minutes</small></span></button>
+        <div id="st-mobile-pairbox" class="st-pairbox hidden">
+          <div class="pb-role segmented-mini"><button data-r="guest" class="on">Invité</button><button data-r="owner">Propriétaire</button></div>
+          <p class="pb-role-help"></p>
+          <div class="pb-seg segmented-mini"><button data-k="remote" class="on">Partout (Tailscale)</button><button data-k="lan">Même Wi-Fi</button></div>
+          <img class="pb-qr" alt="QR code d'appairage">
+          <div class="pb-code"></div>
+          <div class="pb-link"><span></span><button class="pb-copy" title="Copier le lien">Copier</button></div>
+          <p class="pb-help">Avec l'appareil photo de l'iPhone, scanne le QR code : l'appairage se fait tout seul. Tu peux aussi ouvrir le lien et taper le code.
+            Ensuite, dans Safari : Partager → « Sur l'écran d'accueil ». Ouvre l'app une fois et tape le code s'il est demandé : après ça, l'iPhone se reconnecte tout seul, même à distance.</p>
+        </div>
+        <div id="st-mobile-devlist"></div>
+        <button id="st-mobile-forget" class="st-row st-link hidden"><div class="st-ico" style="--c:#ff453a"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div><span>Déconnecter tous les appareils<small id="st-mobile-devices">Leurs conversations restent enregistrées sur ce PC</small></span></button>
+      </div>
+
+      <div class="st-group-label">Informations</div>
+      <div class="st-group">
+        <button id="btn-legal" class="st-row st-link" title="Indépendance de NyroxDebrid, composants utilisés et leurs licences"><div class="st-ico" style="--c:#8e8e93"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></div><span>Mentions légales et licences</span></button>
+        <button id="btn-eula" class="st-row st-link" title="Conditions d'utilisation de NyroxDebrid"><div class="st-ico" style="--c:#8e8e93"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M9 13h6M9 17h6"/></svg></div><span>Contrat de licence (conditions d'utilisation)</span></button>
+      </div>
+
+      <div class="st-about">
+        <img src="../assets/icon.png" alt="">
+        <div><b>NyroxDebrid</b><span id="about-version"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Éditeur IA.ma intégré -->
+  <div id="ia-catcher" class="hidden"></div>
+  <div id="ia-editor" class="ia-closed" role="dialog" aria-label="Caractéristique IA">
+    <div class="ia-head">
+      <div class="ia-title">
+        <div class="st-ico" style="--c:#ff9f0a"><svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
+        <div><h2>Caractéristique IA</h2><span class="ia-sub">Consignes lues par l'IA au début de chaque nouvelle session</span></div>
+      </div>
+      <button class="st-close ia-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="ia-box"><textarea id="ia-ed-text" spellcheck="false" placeholder="Consignes de l'IA…"></textarea></div>
+    <div class="ia-foot">
+      <span class="ia-state"><i></i><span>Enregistré</span></span>
+      <span class="ia-hint"><kbd>Ctrl</kbd><kbd>S</kbd></span>
+      <button id="ia-ed-save" class="ia-save" disabled>Enregistrer</button>
+    </div>
+  </div>
+
+  <!-- Mémoire persistante de l'IA -->
+  <div id="mem-catcher" class="hidden"></div>
+  <div id="mem-panel" class="ia-closed" role="dialog" aria-label="Mémoire de l'IA">
+    <div class="ia-head">
+      <div class="ia-title">
+        <div class="st-ico" style="--c:#ff375f"><svg viewBox="0 0 24 24"><path d="M9.5 3A3.5 3.5 0 006 6.5 3.5 3.5 0 003.5 10a3.5 3.5 0 001 6.2A3.5 3.5 0 008 21h1.5V3zM14.5 3A3.5 3.5 0 0118 6.5a3.5 3.5 0 012.5 3.5 3.5 3.5 0 01-1 6.2A3.5 3.5 0 0116 21h-1.5V3z"/></svg></div>
+        <div><h2>Mémoire de l'IA</h2><span class="ia-sub" id="mem-count">Ce dont l'IA se souvient d'une session à l'autre</span></div>
+      </div>
+      <button class="st-close mem-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="mem-bar">
+      <input id="mem-search" type="search" placeholder="Rechercher un souvenir…" spellcheck="false">
+      <div class="mem-filters" id="mem-filters"></div>
+      <button id="mem-add" class="mem-btn" title="Écrire toi-même une note">+ Ajouter</button>
+    </div>
+    <div class="mem-list" id="mem-list"></div>
+    <div class="ia-foot">
+      <span class="ia-state" id="mem-hint"><span>L'IA propose ses souvenirs, tu valides chacun d'eux.</span></span>
+      <button id="mem-reflect" class="ia-save" title="Demande à l'IA de l'onglet ouvert ce qu'elle devrait retenir de cette conversation">🧠 Faire le point sur la conversation</button>
+    </div>
+  </div>
+
+  <template id="tpl-chat">
+    <div class="pane chat">
+      <div class="toolbar">
+        <div class="field" hidden>
+          <select class="sel-model" title="IA">
+            <option value="local">IA</option>
+          </select>
+        </div>
+        <div class="local-wrap">
+          <button class="local-btn" title="Choisir une IA installée sur cet ordinateur">
+            <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>
+            <span class="local-label">IA</span>
+          </button>
+          <div class="local-menu menu hidden"></div>
+        </div>
+        <div class="field">
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7.5-7 9-4-1.5-7-5-7-9V6z"/></svg>
+          <select class="sel-mode" title="Mode de permission">
+            <option value="manual">Demander à chaque fois</option>
+            <option value="acceptEdits">Accepter les modifications</option>
+            <option value="plan">Mode plan</option>
+            <option value="auto">Mode auto</option>
+            <option value="bypassPermissions">Sans restriction ⚠</option>
+          </select>
+        </div>
+        <span class="spacer"></span>
+        <button class="ghost keep-btn" title="Garder cette session : elle sera enregistrée dans l’historique au lieu d’être oubliée à la fermeture"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>Garder cette session</span></button>
+          <button class="ghost compact-btn" title="Faire de la place : résumer le début de la conversation pour libérer la mémoire de l’IA"><svg viewBox="0 0 24 24"><path d="M4 8h16M7 12h10M10 16h4"/><path d="M12 3v3M12 18v3"/></svg><span>Faire de la place</span></button>
+          <button class="ghost perf-btn" disabled title="Performances de l'IA (disponible avec une IA locale)">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M6.5 12l2.5-3 2.5 2 3-4 3 3"/></svg>
+        </button>
+          <button class="ghost unload-btn" disabled title="Décharger l’IA : libère la mémoire et la carte graphique (elle se recharge au prochain message)"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M5 17h14M7 21h10"/></svg><span>Décharger</span></button>
+        <button class="ghost btn-to-term" title="Continuer cette session dans le terminal intégré"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></svg>Terminal</button>
+      </div>
+      <div class="messages scroll">
+        <div class="thread"></div>
+      </div>
+      <div class="composer-wrap">
+        <div class="slash-menu hidden"></div>
+        <div class="composer">
+          <div class="attachments"></div>
+          <div class="composer-row">
+            <button class="img-btn" title="Joindre des images ou des documents (PDF, Word, Excel, PowerPoint, texte…)">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>
+            </button>
+            <textarea rows="1" placeholder="Écrivez votre question ici, puis appuyez sur Entrée" spellcheck="false"></textarea>
+            <button class="send" title="Envoyer"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button class="stop hidden" title="Interrompre (Échap)"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+          </div>
+        </div>
+        <div class="drop-overlay hidden">Déposez vos fichiers ou images ici</div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-term">
+    <div class="pane term">
+      <div class="term-bar">
+        <button class="term-back" title="Revenir à l'interface de chat">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Revenir au chat</span>
+        </button>
+        <span class="term-label">Terminal PowerShell</span>
+      </div>
+      <div class="term-host"></div>
+    </div>
+  </template>
+
+  <!-- Premier lancement : installation automatique de ce qui manque (Internet requis une seule fois) -->
+  <div id="firstrun" class="hidden" role="dialog" aria-label="Préparation de NyroxDebrid">
+    <div class="fr-card">
+      <div class="fr-head">
+        <img src="../assets/icon.png" alt="">
+        <div><h3>Bienvenue dans NyroxDebrid</h3><div class="muted small">Préparation du premier lancement</div></div>
+      </div>
+      <div class="fr-net">
+        <svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/></svg>
+        <div><b>Internet requis</b><span>pour cette première préparation uniquement</span></div>
+      </div>
+      <p class="fr-why">Pour que vous ayez une IA prête à l’emploi sans rien régler, NyroxDebrid vous propose d’installer, <b>une seule fois</b>,
+        les suppléments ci-dessous depuis leurs sites officiels. Ensuite, l’IA intégrée fonctionne <b>sans Internet</b>,
+        directement sur cet ordinateur : vos conversations ne le quittent pas.</p>
+      <ul class="fr-steps">
+        <li data-step="ollama"><i></i><div><b>llama.cpp</b><span>le moteur qui fait tourner les IA sur cet ordinateur (cartes graphiques + mémoire)</span></div></li>
+        <li data-step="model"><i></i><div><b>L’IA adaptée à votre ordinateur</b><span class="fr-model">voit les images et parle français</span></div></li>
+      </ul>
+      <div class="fr-bar"><i></i></div>
+      <div class="fr-label muted small">Démarrage…</div>
+      <div class="fr-actions">
+        <button class="ghost fr-later">Plus tard</button>
+        <button class="primary fr-go">Installer</button>
+        <button class="ghost fr-bg hidden">Continuer en arrière-plan</button>
+        <button class="primary fr-retry hidden">Réessayer</button>
+      </div>
+    </div>
+  </div>
+  <script src="../node_modules/marked/lib/marked.umd.js"></script>
+  <script src="../node_modules/dompurify/dist/purify.min.js"></script>
+  <!-- highlight.js et xterm sont chargés en différé par app.js (démarrage plus rapide) -->
+  <script src="app.js"></script>
+</body>
+</html>

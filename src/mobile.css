@@ -1,0 +1,158 @@
+/* ---------- Compagnon iPhone ----------
+   Chargé uniquement quand l'interface est servie au téléphone (pont-mobile.js l'ajoute à index.html).
+   La version PC n'est jamais concernée. Règles : variables CSS uniquement, animations transform/opacity. */
+
+/* ---------- Disposition générale ---------- */
+html.mobile body {
+  height: var(--vvh, 100dvh); box-sizing: border-box; font-size: 15px;
+  padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  -webkit-text-size-adjust: 100%; overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
+}
+/* 16 px minimum : sinon Safari zoome sur la zone de saisie */
+html.mobile input, html.mobile textarea, html.mobile select { font-size: 16px !important; }
+html.mobile ::-webkit-scrollbar { display: none; }
+
+/* ---------- Barre du haut : ☰, onglets, + ---------- */
+html.mobile #titlebar { height: 50px; padding: 0 6px; gap: 4px; }
+html.mobile .brand { min-width: 0; margin-right: 0; }
+html.mobile .brand span { display: none; }
+html.mobile #m-menu {
+  width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center;
+  border: 0; border-radius: 12px; background: transparent; color: var(--text);
+}
+html.mobile #m-menu:active { background: var(--panel-2); }
+html.mobile #m-menu svg { width: 22px; height: 22px; }
+html.mobile #tabs { flex: 1; min-width: 0; }
+html.mobile .tab { min-width: 0; max-width: 46vw; height: 34px; flex-shrink: 0; }
+html.mobile .tab.active .t-close { opacity: .7; }
+html.mobile .drag-fill { display: none; }
+html.mobile #btn-new-tab { width: 42px; height: 42px; }
+html.mobile #btn-new-tab svg { width: 21px; height: 21px; }
+html.mobile #new-tab-menu { left: auto; right: 0; transform-origin: top right; }
+/* moniteur de performances : en haut à droite, à côté du « + » */
+html.mobile .toolbar .perf-btn { display: none; }
+html.mobile #m-perf {
+  width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center;
+  border: 0; border-radius: 12px; background: transparent; color: var(--text-2); transition: opacity .2s, background .15s;
+}
+html.mobile #m-perf svg { width: 21px; height: 21px; }
+html.mobile #m-perf:disabled { opacity: .3; }
+html.mobile #m-perf.open, html.mobile #m-perf:not(:disabled):active { background: var(--panel-2); color: var(--accent); }
+
+/* ---------- Barre latérale : menu qui glisse depuis la gauche ---------- */
+html.mobile #sidebar {
+  position: fixed; top: 0; bottom: 0; left: 0; z-index: 55; width: min(84vw, 330px);
+  padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-104%); transition: transform .32s var(--ease);
+  box-shadow: 20px 0 60px rgba(0,0,0,.45);
+}
+html.m-side-open #sidebar { transform: none; }
+#m-backdrop {
+  position: fixed; inset: 0; z-index: 54; background: var(--overlay, rgba(0,0,0,.5));
+  opacity: 0; pointer-events: none; transition: opacity .32s var(--ease);
+}
+html.m-side-open #m-backdrop { opacity: 1; pointer-events: auto; }
+html.mobile .project-btn { padding: 13px 14px; }
+html.mobile #history > *, html.mobile #recents > * { min-height: 44px; }
+
+/* ---------- Chat ---------- */
+html.mobile .toolbar { padding: 8px 10px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+html.mobile .toolbar > * { flex-shrink: 0; }
+html.mobile .local-label { max-width: 38vw; }
+html.mobile .btn-to-term { display: none; } /* terminal : plus tard */
+html.mobile .local-menu, html.mobile .menu { max-width: calc(100vw - 16px); min-width: 0; }
+html.mobile .local-menu { width: calc(100vw - 20px); }
+html.mobile .thread { padding: 16px 12px 24px; gap: 12px; }
+html.mobile .msg.user { max-width: 88%; }
+html.mobile .msg.assistant { gap: 8px; }
+html.mobile .turn-meta { margin-left: 34px; }
+html.mobile .empty-chat { margin: 5vh auto 0; padding: 0 14px; }
+html.mobile .empty-chat h2 { font-size: 21px; }
+html.mobile .suggestions { gap: 8px; }
+html.mobile .suggestions button { padding: 14px 12px; font-size: 14px; }
+html.mobile pre, html.mobile .md table { max-width: 100%; overflow-x: auto; }
+
+/* Zone de saisie : collée en bas, gros boutons pour le doigt */
+html.mobile .composer-wrap { padding: 0 8px 8px; }
+html.mobile .composer { border-radius: 20px; padding: 5px 6px 5px 10px; }
+html.mobile .composer textarea { max-height: 34vh; }
+html.mobile .composer .send, html.mobile .composer .stop { width: 40px; height: 40px; border-radius: 13px; }
+html.mobile .composer .img-btn { width: 40px; height: 40px; }
+
+/* ---------- Demande d'autorisation : fenêtre en bas de l'écran ---------- */
+html.mobile .perm:not(.done) {
+  position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 45; max-height: 62%; overflow-y: auto;
+  background: var(--panel-2); border-radius: 20px; padding: 18px 16px 14px;
+  box-shadow: 0 -10px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(242,198,109,.35);
+  animation: mSheet .38s var(--spring, var(--ease));
+}
+html.mobile .perm:not(.done) .perm-title { font-size: 16px; }
+html.mobile .perm-actions { gap: 8px; }
+html.mobile .perm-actions button { flex: 1 1 30%; min-height: 48px; font-size: 15px; border-radius: 13px; }
+html.mobile .q-opt { padding: 12px 14px; }
+@keyframes mSheet { from { transform: translateY(110%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ---------- Panneaux : Paramètres, bibliothèque, performances ---------- */
+html.mobile #settings {
+  left: 8px; right: 8px; width: auto; top: calc(8px + env(safe-area-inset-top));
+  bottom: calc(8px + env(safe-area-inset-bottom)); max-height: none;
+}
+html.mobile #lib { width: calc(100vw - 16px); height: calc(var(--vvh, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+html.mobile #perf { top: calc(56px + env(safe-area-inset-top)) !important; left: 8px !important; right: 8px !important; width: auto; bottom: auto; max-height: 70vh; }
+html.mobile .st-row { min-height: 48px; }
+html.mobile #toasts { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+html.mobile .fr-card { padding: 20px 18px 16px; }
+
+/* ---------- Barre d'état : l'essentiel seulement ---------- */
+html.mobile #statusbar { height: 26px; gap: 10px; padding: 0 12px; }
+html.mobile #sb-cwd, html.mobile #sb-cost, html.mobile #sb-limit, html.mobile #sb-hotkey { display: none; }
+
+/* ---------- Geste de glissement : le menu suit le doigt ---------- */
+html.m-dragging #sidebar, html.m-dragging #m-backdrop { transition: none; }
+html.m-dragging #m-backdrop { pointer-events: none; }
+
+/* ---------- Écrans de connexion (pont-client.js) ---------- */
+#pont-ecran {
+  position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--text); padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+  font: 16px/1.45 -apple-system, system-ui, var(--font); text-align: center; animation: fadeUp .35s var(--ease);
+}
+#pont-ecran .pe-card { width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; }
+#pont-ecran img { width: 76px; height: 76px; border-radius: 19px; filter: drop-shadow(0 10px 30px rgba(var(--accent-rgb), .3)); }
+#pont-ecran h2 { margin: 18px 0 4px; font-size: 23px; font-weight: 650; }
+#pont-ecran .pe-sub { margin: 0 0 14px; color: var(--muted); font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+#pont-ecran .pe-text { margin: 4px 0 18px; color: var(--text-2); font-size: 14.5px; }
+#pont-ecran .pe-warn { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); color: var(--red); font-size: 14px; }
+#pont-ecran .pe-list { margin: 0 0 20px; padding: 0 0 0 18px; text-align: left; color: var(--text-2); font-size: 14.5px; align-self: stretch; }
+#pont-ecran .pe-list li { margin: 4px 0; }
+#pont-ecran .pe-code {
+  width: 100%; box-sizing: border-box; font-size: 30px !important; letter-spacing: 10px; text-align: center; padding: 12px;
+  border-radius: 14px; border: 1px solid var(--border-2); background: var(--panel); color: var(--text); outline: none;
+}
+#pont-ecran .pe-code:focus { border-color: var(--accent); }
+#pont-ecran .pe-btn {
+  margin-top: 12px; width: 100%; padding: 14px; font: 600 17px -apple-system, system-ui, var(--font); border: 0; border-radius: 14px;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent)); color: var(--on-accent);
+}
+#pont-ecran .pe-btn.ghost { background: transparent; color: var(--text-2); border: 1px solid var(--border-2); }
+#pont-ecran .pe-err { min-height: 20px; margin: 12px 0 0; color: var(--red); font-size: 14px; }
+#pont-ecran .pe-hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+#pont-ecran .pe-spin { width: 15px; height: 15px; border: 2px solid var(--border-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Bandeau « Reconnexion au PC… » (coupure réseau pendant l'utilisation) */
+#pont-banner {
+  position: fixed; left: 50%; top: calc(8px + env(safe-area-inset-top)); z-index: 250; display: flex; align-items: center; gap: 8px;
+  padding: 7px 14px; border-radius: 20px; background: var(--panel-2); border: 1px solid var(--border-2); color: var(--text-2);
+  font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  transform: translate(-50%, -160%); opacity: 0; transition: transform .35s var(--ease), opacity .35s var(--ease); pointer-events: none;
+}
+#pont-banner.on { transform: translate(-50%, 0); opacity: 1; }
+#pont-banner i { width: 8px; height: 8px; border-radius: 50%; background: var(--yellow); animation: pulse 1.4s infinite; }
+
+/* ---------- Mode invité : options du propriétaire masquées ---------- */
+html.guest #recents, html.guest .side-section:has(#recents),
+html.guest #btn-project, html.guest #project-path, html.guest #btn-welcome-open,
+html.guest #btn-ia-ma, html.guest .st-row:has([data-cfg="autoStart"]), html.guest .st-row:has([data-cfg="closeToTray"]),
+html.guest .st-row:has([data-cfg="localAtStartup"]) { display: none !important; }
+html.mobile .tool-dl { padding: 6px 12px; font-size: 13px; }

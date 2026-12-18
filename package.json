@@ -1,0 +1,65 @@
+{
+    "name": "nyroxdebrid",
+    "productName": "NyroxDebrid",
+    "version": "2.2.2",
+    "displayVersion": "2.2.2",
+    "description": "Interface pour utiliser des IA en local, compatible avec les modèles abliterated et uncensored",
+    "main": "main.js",
+    "private": true,
+    "scripts": {
+        "start": "electron .",
+        "icon": "python scripts/make_icon.py",
+        "package": "node scripts/build.js",
+        "fetch-ollama": "node scripts/fetch-ollama.js",
+        "setup": "node scripts/mentions-legales.js && node scripts/build.js && electron-builder --win nsis --prepackaged ../app && node -e \"require('fs').rmSync('../app', { recursive: true, force: true })\""
+    },
+    "dependencies": {
+        "@highlightjs/cdn-assets": "^11.11.1",
+        "@lydell/node-pty": "^1.1.0",
+        "@xterm/addon-fit": "^0.10.0",
+        "@xterm/xterm": "^5.5.0",
+        "dompurify": "^3.2.6",
+        "marked": "^15.0.12",
+        "pdfjs-dist": "^6.5.438",
+        "qrcode-generator": "^1.5.2"
+    },
+    "devDependencies": {
+        "@electron/packager": "^18.3.6",
+        "electron": "^37.2.0",
+        "electron-builder": "^25.1.8"
+    },
+    "build": {
+        "appId": "com.nyroxdebrid.app",
+        "productName": "NyroxDebrid",
+        "executableName": "NyroxDebrid",
+        "directories": {
+            "output": "../installateur"
+        },
+        "win": {
+            "icon": "assets/icon.ico"
+        },
+        "nsis": {
+            "oneClick": false,
+            "perMachine": false,
+            "allowToChangeInstallationDirectory": true,
+            "createDesktopShortcut": "always",
+            "createStartMenuShortcut": true,
+            "shortcutName": "NyroxDebrid",
+            "uninstallDisplayName": "NyroxDebrid",
+            "artifactName": "NyroxDebrid-Setup-${version}.${ext}",
+            "installerIcon": "assets/icon.ico",
+            "uninstallerIcon": "assets/icon.ico",
+            "installerLanguages": [
+                "fr_FR"
+            ],
+            "language": "1036",
+            "deleteAppDataOnUninstall": false,
+            "include": "scripts/installer.nsh",
+            "runAfterFinish": true,
+            "license": "LICENSE.txt"
+        },
+        "copyright": "Copyright © 2026 Genteliss2"
+    },
+    "author": "NyroxDebrid",
+    "license": "PolyForm-Noncommercial-1.0.0"
+}

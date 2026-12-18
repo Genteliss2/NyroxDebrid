@@ -1,0 +1,10 @@
+# Dépendances et fichiers générés
+node_modules/
+dist/
+.pkgtmp/
+*.log
+
+# Données de l'utilisateur (conversations, plugins installés)
+sessions/
+plugins/
+donnees/
