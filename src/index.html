@@ -137,7 +137,7 @@
       <div class="st-group">
         <div class="st-row"><div class="st-ico" style="--c:#0a84ff"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1011.4 0"/></svg></div><span>Lancer au démarrage de Windows</span><label class="toggle"><input type="checkbox" data-cfg="autoStart"><i></i></label></div>
         <div class="st-row"><div class="st-ico" style="--c:#5e5ce6"><svg viewBox="0 0 24 24"><path d="M4 15h16M7 19h10M12 4v8M9 9l3 3 3-3"/></svg></div><span>Réduire près de l'horloge à la fermeture<small class="st-sub">Désactivé : fermer la fenêtre quitte NyroxDebrid</small></span><label class="toggle"><input type="checkbox" data-cfg="closeToTray" checked><i></i></label></div>
-        <div class="st-row"><div class="st-ico" style="--c:#30b0c7"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><span>Langue<small class="st-sub">Autres langues bientôt disponibles</small></span><select class="st-select" disabled><option>Français</option></select></div>
+        <div class="st-row"><div class="st-ico" style="--c:#30b0c7"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><span>Language / Langue<small class="st-sub">Autres langues bientôt disponibles</small></span><select class="st-select" data-cfg="uiLang"><option value="en">English</option><option value="fr">Français</option></select></div>
       </div>
 
       <div class="st-group-label">Apparence</div>
@@ -352,6 +352,7 @@
   <script src="../node_modules/marked/lib/marked.umd.js"></script>
   <script src="../node_modules/dompurify/dist/purify.min.js"></script>
   <!-- highlight.js et xterm sont chargés en différé par app.js (démarrage plus rapide) -->
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

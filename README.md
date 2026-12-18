@@ -6,7 +6,8 @@ NyroxDebrid works with **"abliterated"** and **"uncensored"** models.
 > ⚠️ **Vibe-coded project**: the code was written with the help of an AI, then reviewed and checked by a
 > human. It may still contain bugs or issues. Keep backups of your important data.
 
-> 🇫🇷 **Language**: the app interface is currently in **French only**. An English version is planned.
+> 🌐 **Language**: the interface is in **English** by default, and also available in **French**
+> (Settings → "Language / Langue").
 
 ## Features
 - Chat with AI models running on your PC ([llama.cpp](https://github.com/ggml-org/llama.cpp) engine, CUDA or Vulkan).
@@ -39,7 +40,7 @@ npm run setup      # build the Windows installer
 
 ## Data and privacy
 Your conversations, documents and images stay on your computer. NyroxDebrid collects no data.
-The only Internet connections are listed in [MENTIONS-LEGALES.txt](MENTIONS-LEGALES.txt) (in French).
+The only Internet connections are listed in [MENTIONS-LEGALES.txt](MENTIONS-LEGALES.txt).
 
 ## Responsibility
 NyroxDebrid does not ship any AI model. **The user is solely responsible** for the models they install,

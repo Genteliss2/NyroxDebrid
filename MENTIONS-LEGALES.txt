@@ -1,42 +1,42 @@
-﻿MENTIONS LÉGALES DE NYROXDEBRID 2.2.2
+﻿NYROXDEBRID 2.2.2 — LEGAL NOTICES
 
-ÉDITEUR
-NyroxDebrid est un projet indépendant et non commercial publié par Genteliss2
-(https://github.com/Genteliss2), sous la licence PolyForm Noncommercial 1.0.0 (voir LICENSE.txt).
+PUBLISHER
+NyroxDebrid is an independent, noncommercial project published by Genteliss2
+(https://github.com/Genteliss2), under the PolyForm Noncommercial License 1.0.0 (see LICENSE.txt).
 
 NON-AFFILIATION
-NyroxDebrid n'est ni affilié, ni approuvé, ni sponsorisé par les auteurs des modèles d'IA (Alibaba Cloud,
-NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), par Hugging Face, par le projet llama.cpp, par
-Discord ni par aucun auteur des composants ci-dessous. Les marques et noms cités appartiennent à leurs
-propriétaires respectifs et ne servent qu'à décrire le fonctionnement du logiciel.
+NyroxDebrid is not affiliated with, endorsed or sponsored by the authors of AI models (Alibaba Cloud,
+NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), Hugging Face, the llama.cpp project, Discord,
+or any author of the components listed below. All trademarks and names belong to their respective
+owners and are only used to describe how the software works.
 
-PROJET CRÉÉ AVEC L'INTELLIGENCE ARTIFICIELLE
-Le code de NyroxDebrid a été écrit avec l'aide d'une IA (« vibe-coding »), puis relu et vérifié par un
-humain. Il peut malgré tout contenir des bugs ou des erreurs. Il est fourni « tel quel », sans garantie.
+A PROJECT MADE WITH ARTIFICIAL INTELLIGENCE
+NyroxDebrid's code was written with the help of an AI ("vibe-coding"), then reviewed and checked by a
+human. It may still contain bugs or errors. It is provided "as is", without warranty.
 
-FONCTIONNEMENT ET DONNÉES
-- Les modèles d'IA fonctionnent entièrement sur votre ordinateur, avec le moteur llama.cpp.
-  Vos conversations, documents et images restent sur votre ordinateur.
-- NyroxDebrid ne collecte aucune donnée : pas de compte, pas de statistiques, pas de publicité.
-- Connexions à Internet, uniquement dans ces cas :
-  · téléchargement des modèles que vous choisissez (huggingface.co, registry.ollama.ai) ;
-  · recherche de mises à jour du moteur llama.cpp (api.github.com) ;
-  · outils de recherche Internet de l'IA, s'ils sont utilisés : la requête est envoyée à DuckDuckGo
-    et les pages demandées sont lues sur leur site ;
-  · « Discord Rich Presence » (désactivé par défaut, activable dans Paramètres → Plugins) : NyroxDebrid indique au
-    logiciel Discord ouvert sur votre PC le nom du modèle utilisé, qui s'affiche dans votre statut.
-- Les réponses d'une IA peuvent être fausses : vérifiez les informations importantes.
+HOW IT WORKS AND YOUR DATA
+- AI models run entirely on your computer, with the llama.cpp engine.
+  Your conversations, documents and images stay on your computer.
+- NyroxDebrid collects no data: no account, no analytics, no ads.
+- Internet connections, only in these cases:
+  · downloading the models you choose (huggingface.co, registry.ollama.ai);
+  · checking for llama.cpp engine updates (api.github.com);
+  · the AI's web search tools, if used: the query is sent to DuckDuckGo
+    and the requested pages are read from their websites;
+  · "Discord Rich Presence" (off by default, can be enabled in Settings → Plugins): NyroxDebrid tells
+    the Discord app running on your PC the name of the model in use, which then appears in your status.
+- AI answers can be wrong: check important information.
 
-MODÈLES D'IA ET RESPONSABILITÉ DE L'UTILISATEUR
-NyroxDebrid ne contient aucun modèle d'IA. Les modèles sont téléchargés par l'utilisateur depuis leur
-source et restent soumis à leur propre licence, consultable sur leur page. NyroxDebrid accepte les
-modèles dits « abliterated » ou « uncensored » (modèles dont les refus ont été retirés par leurs auteurs).
-L'utilisateur est seul responsable du choix des modèles, du respect de leur licence, de l'usage qu'il
-fait du logiciel et des contenus générés, ainsi que du respect des lois de son pays.
+AI MODELS AND USER RESPONSIBILITY
+NyroxDebrid does not include any AI model. Models are downloaded by the user from their source and
+remain subject to their own license, available on their page. NyroxDebrid works with so-called
+"abliterated" or "uncensored" models (models whose refusals were removed by their authors).
+The user is solely responsible for the models they install, for complying with their licenses, for
+how they use the software and the content it generates, and for complying with the laws of their country.
 
-COMPOSANTS TIERS
-NyroxDebrid inclut les composants suivants, chacun sous sa propre licence (texte complet plus bas) :
-- Electron 37.10.3 (et Chromium) : MIT (Electron) ; licences de Chromium dans LICENSES.chromium.html, livré avec le programme (https://www.electronjs.org)
+THIRD-PARTY COMPONENTS
+NyroxDebrid includes the following components, each under its own license (full text below):
+- Electron 37.10.3 (and Chromium) : MIT (Electron); Chromium licenses in LICENSES.chromium.html, shipped with the program (https://www.electronjs.org)
 - @highlightjs/cdn-assets 11.12.0 : BSD-3-Clause (https://highlightjs.org/)
 - @lydell/node-pty 1.1.0 : MIT (git://github.com/lydell/node-pty.git)
 - @xterm/addon-fit 0.10.0 : MIT (https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit)
@@ -46,16 +46,16 @@ NyroxDebrid inclut les composants suivants, chacun sous sa propre licence (texte
 - pdfjs-dist 6.5.438 : Apache-2.0 (https://mozilla.github.io/pdf.js/)
 - qrcode-generator 1.5.2 : MIT (https://github.com/kazuhikoarase/qrcode-generator.git)
 - @lydell/node-pty-win32-x64 1.1.0 : MIT (git://github.com/lydell/node-pty.git)
-- llama.cpp et ggml (moteur des IA locales, versions CUDA et Vulkan, livrées avec le programme) : MIT (https://github.com/ggml-org/llama.cpp)
-- LLVM OpenMP (libomp.dll, livré avec llama.cpp) : Apache-2.0 WITH LLVM-exception (https://openmp.llvm.org)
-- NVIDIA CUDA Runtime et cuBLAS (cudart64, cublas64, cublasLt64, livrés avec la version CUDA de llama.cpp) : NVIDIA CUDA Toolkit End User License Agreement (composants redistribuables) (https://docs.nvidia.com/cuda/eula/)
+- llama.cpp and ggml (local AI engine, CUDA and Vulkan builds, shipped with the program) : MIT (https://github.com/ggml-org/llama.cpp)
+- LLVM OpenMP (libomp.dll, shipped with llama.cpp) : Apache-2.0 WITH LLVM-exception (https://openmp.llvm.org)
+- NVIDIA CUDA Runtime and cuBLAS (cudart64, cublas64, cublasLt64, shipped with the CUDA build of llama.cpp) : NVIDIA CUDA Toolkit End User License Agreement (redistributable components) (https://docs.nvidia.com/cuda/eula/)
 
 
-TEXTE DES LICENCES
+LICENSE TEXTS
 ======================================================================
 
 ----------------------------------------------------------------------
-Electron 37.10.3 (et Chromium)
+Electron 37.10.3 (and Chromium)
 ----------------------------------------------------------------------
 Copyright (c) Electron contributors
 Copyright (c) 2013-2020 GitHub Inc.
@@ -669,7 +669,7 @@ Apache License
 ----------------------------------------------------------------------
 qrcode-generator 1.5.2
 ----------------------------------------------------------------------
-(texte de licence non fourni par le paquet : voir https://github.com/kazuhikoarase/qrcode-generator.git)
+(license text not provided by the package: see https://github.com/kazuhikoarase/qrcode-generator.git)
 
 ----------------------------------------------------------------------
 @lydell/node-pty-win32-x64 1.1.0
@@ -745,7 +745,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------
-llama.cpp et ggml (moteur des IA locales, versions CUDA et Vulkan, livrées avec le programme)
+llama.cpp and ggml (local AI engine, CUDA and Vulkan builds, shipped with the program)
 ----------------------------------------------------------------------
 MIT License
 
@@ -770,7 +770,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ----------------------------------------------------------------------
-LLVM OpenMP (libomp.dll, livré avec llama.cpp)
+LLVM OpenMP (libomp.dll, shipped with llama.cpp)
 ----------------------------------------------------------------------
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
@@ -1135,8 +1135,8 @@ PARTICULAR PURPOSE.
 ==============================================================================
 
 ----------------------------------------------------------------------
-NVIDIA CUDA Runtime et cuBLAS (cudart64, cublas64, cublasLt64, livrés avec la version CUDA de llama.cpp)
+NVIDIA CUDA Runtime and cuBLAS (cudart64, cublas64, cublasLt64, shipped with the CUDA build of llama.cpp)
 ----------------------------------------------------------------------
-Ces bibliothèques sont la propriété de NVIDIA Corporation et sont redistribuées sans modification,
-conformément au contrat de licence du CUDA Toolkit (Attachment A, composants redistribuables) :
+These libraries are the property of NVIDIA Corporation and are redistributed unmodified,
+under the CUDA Toolkit license agreement (Attachment A, redistributable components):
 https://docs.nvidia.com/cuda/eula/

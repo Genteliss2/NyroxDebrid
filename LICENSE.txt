@@ -1,36 +1,35 @@
-﻿LICENCE DE NYROXDEBRID
+﻿NYROXDEBRID LICENSE
 Copyright (c) 2026 Genteliss2
 
 Required Notice: Copyright (c) 2026 Genteliss2 (https://github.com/Genteliss2)
 
-NyroxDebrid est distribué sous la licence PolyForm Noncommercial 1.0.0, dont le texte officiel
-(en anglais, seul texte qui fait foi) figure plus bas.
+NyroxDebrid is distributed under the PolyForm Noncommercial License 1.0.0, whose official text
+appears below (it is the only legally binding text).
 
-RÉSUMÉ (indicatif, sans valeur juridique)
-- Vous pouvez utiliser, copier, modifier et partager NyroxDebrid gratuitement, pour tout usage
-  NON COMMERCIAL : usage personnel, études, recherche, loisirs, associations, organismes publics.
-- Toute utilisation commerciale est interdite sans l'accord écrit de l'auteur (vente, revente,
-  intégration dans un produit ou un service payant, usage au profit d'une entreprise).
-- Si vous partagez le logiciel ou une version modifiée, vous devez joindre cette licence et la ligne
-  « Required Notice » ci-dessus.
+SUMMARY (for information only, not legally binding)
+- You may use, copy, modify and share NyroxDebrid for free, for any NONCOMMERCIAL purpose:
+  personal use, study, research, hobby projects, charities, public institutions.
+- Any commercial use is forbidden without the author's written permission (selling, reselling,
+  including it in a paid product or service, use for the benefit of a company).
+- If you share the software or a modified version, you must include this license and the
+  "Required Notice" line above.
 
-PROJET CRÉÉ AVEC L'INTELLIGENCE ARTIFICIELLE
-NyroxDebrid est un projet « vibe-codé » : son code a été écrit avec l'aide d'une intelligence
-artificielle, puis relu et vérifié par un humain. Malgré ces vérifications, il peut contenir des
-bugs, des erreurs ou des comportements inattendus. Utilisez-le en connaissance de cause et gardez
-des sauvegardes de vos données importantes.
+A PROJECT MADE WITH ARTIFICIAL INTELLIGENCE
+NyroxDebrid is a "vibe-coded" project: its code was written with the help of an artificial
+intelligence, then reviewed and checked by a human. Despite these checks, it may contain bugs,
+errors or unexpected behavior. Use it knowingly and keep backups of your important data.
 
-RESPONSABILITÉ DE L'UTILISATEUR
-NyroxDebrid permet d'utiliser des modèles d'IA en local, y compris des modèles dits « abliterated »
-ou « uncensored ». L'utilisateur est seul responsable du choix des modèles qu'il installe, du respect
-de leur licence, de l'usage qu'il fait du logiciel et des contenus générés, ainsi que du respect des
-lois de son pays. L'auteur ne fournit aucun modèle d'IA et ne peut être tenu responsable de leurs
-réponses.
+USER RESPONSIBILITY
+NyroxDebrid lets you run AI models locally, including so-called "abliterated" or "uncensored"
+models. The user is solely responsible for the models they install, for complying with their
+licenses, for how they use the software and the content it generates, and for complying with the
+laws of their country. The author does not provide any AI model and cannot be held liable for
+their answers.
 
-ABSENCE DE GARANTIE
-NyroxDebrid est fourni « tel quel », sans aucune garantie. Dans les limites permises par la loi,
-l'auteur ne peut être tenu responsable d'aucun dommage lié à son utilisation (voir aussi la section
-« No Liability » ci-dessous).
+NO WARRANTY
+NyroxDebrid is provided "as is", without any warranty. To the extent permitted by law, the author
+cannot be held liable for any damage resulting from its use (see also the "No Liability" section
+below).
 
 ======================================================================
 

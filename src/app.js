@@ -31,7 +31,7 @@ function relTime(ms) {
   if (d < 3600) return `il y a ${Math.floor(d / 60)} min`;
   if (d < 86400) return `il y a ${Math.floor(d / 3600)} h`;
   if (d < 172800) return 'hier';
-  return new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: d > 31536000 ? 'numeric' : undefined });
+  return new Date(ms).toLocaleDateString(cfgVal('uiLang') === 'fr' ? 'fr-FR' : 'en-US', { day: 'numeric', month: 'short', year: d > 31536000 ? 'numeric' : undefined });
 }
 function toast(msg, isErr) {
   const t = h('div', 'toast' + (isErr ? ' err' : ''), msg);
@@ -1508,7 +1508,7 @@ function showEmpty(tab) {
     b.onclick = async () => {
       if (pick) { const n = await tab.pickFiles(); if (!n) return; }
       if (!prompt) { tab.ta.focus(); return; }
-      tab.ta.value = prompt; tab.autosize(); sendPrompt(tab);
+      tab.ta.value = L(prompt); tab.autosize(); sendPrompt(tab);
     };
     sug.appendChild(b);
   }
@@ -1735,7 +1735,7 @@ async function sendBootCheck(tab) {
   if (tab.starting) await tab.starting;
   if (tab.warming) await tab.warming; // modèle chargé en mémoire
   if (!tab.alive || tab.hasMessages || !S.tabs.includes(tab)) return;
-  const ok = await api.chatSend(tab.id, { type: 'user', message: { role: 'user', content: [{ type: 'text', text: BOOT_CHECK }] }, parent_tool_use_id: null });
+  const ok = await api.chatSend(tab.id, { type: 'user', message: { role: 'user', content: [{ type: 'text', text: cfgVal('uiLang') === 'fr' ? BOOT_CHECK : BOOT_CHECK.replace('« ✓ Local · outils OK · prêt »', '« ✓ Local · tools OK · ready »') }] }, parent_tool_use_id: null });
   if (!ok) return;
   tab.hasMessages = true; tab.titlePending = true;
   tab.booting = true; tab.bootText = '';
@@ -2868,8 +2868,10 @@ $('#mem-reflect').onclick = () => {
 // Réglages partagés : chaque contrôle [data-cfg] est enregistré dans config.json ; un changement fait sur le PC
 // ou sur l'iPhone est appliqué partout (événement config:changed envoyé par main.js à toutes les interfaces)
 const CFG_DEFAULTS = { autoStart: false, closeToTray: true, accent: '', textSize: 14, reduceMotion: false,
-  permissionMode: 'manual', notifyDone: true, sounds: false, localAtStartup: true, discordOn: false };
+  permissionMode: 'manual', notifyDone: true, sounds: false, localAtStartup: true, discordOn: false, uiLang: 'en' };
 const cfgVal = (k) => (S.cfg[k] === undefined || S.cfg[k] === null) ? CFG_DEFAULTS[k] : S.cfg[k];
+// texte envoyé à l'IA (suggestions) : dans la langue de l'interface
+const L = (s) => cfgVal('uiLang') === 'fr' ? s : I18N.tr(s);
 function hexRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 function applyAccent(hex) {
   const st = document.documentElement.style;
@@ -2895,7 +2897,8 @@ function applySettings() {
 function setupSettings() {
   for (const el of $$('[data-cfg]')) {
     const k = el.dataset.cfg;
-    const save = (v) => { S.cfg[k] = v; applySettings(); api.setConfig({ [k]: v }); };
+    // changer de langue recharge l'interface (les textes sont traduits à l'affichage)
+    const save = async (v) => { S.cfg[k] = v; applySettings(); await api.setConfig({ [k]: v }); if (k === 'uiLang') location.reload(); };
     if (el.classList.contains('swatches')) $$('button', el).forEach(b => b.onclick = () => save(b.dataset.v || ''));
     else if (el.type === 'checkbox') el.onchange = () => save(el.checked);
     else if (el.type === 'range') el.onchange = () => save(Number(el.value));
@@ -2904,6 +2907,7 @@ function setupSettings() {
   applySettings();
   if (api.onConfigChanged) api.onConfigChanged((cfg) => {
     const theme = cfg.theme !== S.cfg.theme;
+    if (cfg.uiLang && cfg.uiLang !== cfgVal('uiLang')) return location.reload(); // langue changée sur un autre appareil
     Object.assign(S.cfg, cfg);
     applySettings();
     if (theme) applyTheme(cfg.theme || 'default', { animate: true });
@@ -3225,6 +3229,7 @@ async function firstRun(force) {
 // ======================================================================
 (async function init() {
   S.cfg = await api.getConfig();
+  I18N.start(cfgVal('uiLang'));
   setupSidebarResize();
   $('#about-version').textContent = `Version ${S.cfg.version}`;
   applyTheme(S.cfg.theme || 'default');

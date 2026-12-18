@@ -373,7 +373,7 @@ function serveFile(res, file) {
 // index.html : pont-client.js est chargé avant tout autre script (il crée window.api)
 // Version de l'interface servie au téléphone : numéro (package.json) + empreinte des fichiers de l'interface.
 // Toute modification (même sans changer de numéro) donne une nouvelle empreinte : le téléphone se met à jour.
-const UI_FILES = ['package.json', 'pont-client.js', 'src/index.html', 'src/app.js', 'src/styles.css', 'src/mobile.css'];
+const UI_FILES = ['package.json', 'pont-client.js', 'src/index.html', 'src/i18n.js', 'src/app.js', 'src/styles.css', 'src/mobile.css'];
 let uiCache = null;
 function uiVersion() {
   const files = UI_FILES.map(f => path.join(opts.root, f));

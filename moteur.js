@@ -773,7 +773,7 @@ class Moteur extends EventEmitter {
     const budget = Math.floor((this.o.ctx || 32768) * 0.55);
     let summary = '', chunk = [];
     const flush = async () => {
-      const msgs = [{ role: 'system', content: 'Tu résumes des conversations entre un utilisateur et une IA assistante, en français.' },
+      const msgs = [{ role: 'system', content: 'Tu résumes des conversations entre un utilisateur et une IA assistante, dans la langue de la conversation.' },
         ...(summary ? [{ role: 'user', content: `Résumé de la conversation jusqu'ici :\n\n${summary}` }, { role: 'assistant', content: 'Compris.' }] : []),
         ...toOllama(chunk), { role: 'user', content: SUMMARY_PROMPT }];
       summary = await this.quickChat(msgs) || summary;

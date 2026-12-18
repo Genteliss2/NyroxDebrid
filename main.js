@@ -58,13 +58,14 @@ const EPHEMERAL_ROOT = TEST ? path.join(os.tmpdir(), 'NyroxDebrid-ephemere') : p
 // Fichier de consignes IA.ma : relu à chaque nouvelle session et ajouté aux instructions de l'IA,
 // précédé du contexte réel (cloud ou local, bureau de l'utilisateur) que l'IA ne peut pas deviner seule.
 const IA_MA_PATH = path.join(DATA_ROOT, 'IA.ma');
-const IA_MA_DEFAULT = path.join(__dirname, 'assets', 'IA-defaut.ma');
+// consignes de base dans la langue de l'interface (anglais par défaut)
+const iaMaDefault = () => path.join(__dirname, 'assets', config.uiLang === 'fr' ? 'IA-defaut.ma' : 'IA-defaut-en.ma');
 // créé avec les consignes de base s'il manque ou s'il est vide ; un fichier rempli n'est jamais remplacé
 async function ensureIaMa() {
   await fs.promises.mkdir(path.dirname(IA_MA_PATH), { recursive: true });
   let cur = null;
   try { cur = await fs.promises.readFile(IA_MA_PATH, 'utf8'); } catch {}
-  if (cur === null || !cur.replace(/^\uFEFF/, '').trim()) { await fs.promises.copyFile(IA_MA_DEFAULT, IA_MA_PATH); cur = null; }
+  if (cur === null || !cur.replace(/^\uFEFF/, '').trim()) { await fs.promises.copyFile(iaMaDefault(), IA_MA_PATH); cur = null; }
   await ensureUserName(cur);
 }
 // ---------- Nom de l'utilisateur ----------
@@ -130,13 +131,14 @@ async function iaMaPrompt(local) {
     "- Changer d'IA se fait dans NyroxDebrid avec le bouton de choix de l'IA en haut : tu ne peux pas le faire toi-même. N'exécute jamais llama-server ni llama-cli toi-même et n'arrête jamais le moteur : NyroxDebrid le gère (llama.cpp).",
     "- Documents joints : leur contenu est déjà inclus dans le message de l'utilisateur ; utilise « lire_fichier » seulement pour lire la suite d'un document tronqué.",
     ...(hwLine ? [hwLine] : []),
+    ...(config.uiLang === 'fr' ? [] : ['- Langue de l\'interface : anglais. Réponds en anglais, sauf si l\'utilisateur t\'écrit dans une autre langue : réponds alors dans sa langue.']),
   ].join('\n');
   return txt ? `${ctx}\n\n${txt}` : ctx;
 }
 // Consignes d'un invité (compagnon iPhone) : aucune information personnelle sur le propriétaire du PC
 function guestPrompt(local, sandbox) {
   return [
-    "Tu es l'assistant de NyroxDebrid. Tu réponds en français, de façon claire, simple et directe, en faisant court.",
+    `Tu es l'assistant de NyroxDebrid. Tu réponds ${config.uiLang === 'fr' ? 'en français' : 'en anglais (ou dans la langue de l\'invité s\'il en utilise une autre)'}, de façon claire, simple et directe, en faisant court.`,
     "La personne qui te parle est un invité : elle utilise, depuis son téléphone, l'IA installée sur l'ordinateur d'un proche.",
     'Tes outils (Read, Write, Edit, Glob, Grep, lire_fichier) fonctionnent uniquement dans son dossier personnel :',
     `${sandbox}`,
@@ -241,12 +243,17 @@ const DEFAULT_CONFIG = {
   hotkey: 'Control+Alt+D', bounds: { width: 1280, height: 820 }, trayHintShown: false,
   localAtStartup: true, // Paramètres → « IA locale au démarrage » (activé par défaut)
   discordOn: false, // Paramètres → Plugins → « Discord Rich Presence » (désactivé par défaut, activable)
+  uiLang: 'en', // Paramètres → « Language / Langue » : 'en' ou 'fr'
 };
 function loadConfig() {
-  try { return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) }; }
+  // installation existante sans ce réglage : elle était en français, elle le reste
+  try { return { ...DEFAULT_CONFIG, uiLang: 'fr', ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) }; }
   catch { return { ...DEFAULT_CONFIG }; }
 }
 let config = loadConfig();
+// textes affichés par ce processus (menu, notifications, fenêtres) : traduits si l'interface est en anglais
+const I18N = require('./src/i18n.js');
+const T = (s) => config.uiLang === 'fr' ? s : I18N.tr(s);
 function saveConfig() {
   try { fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true }); fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2)); }
   catch (e) { console.error('saveConfig', e); }
@@ -997,7 +1004,7 @@ ipcMain.handle('local:list', async () => {
 ipcMain.handle('split:info', async (_e, model) => ({ multi: nvidiaGpuCount() >= 2, mode: config.splitMode || 'layer', compatible: model ? await engine.checkSplit(model) : false }));
 ipcMain.handle('models:dirs', () => ({ download: dlDir(), dirs: modelDirs() }));
 ipcMain.handle('models:pick-download', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Dossier des prochains modèles téléchargés', defaultPath: dlDir() });
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: T('Dossier des prochains modèles téléchargés'), defaultPath: dlDir() });
   if (r.canceled || !r.filePaths[0]) return null;
   const d = path.resolve(r.filePaths[0]);
   config.downloadDir = d; config.modelDirs = [...new Set([...(config.modelDirs || []), d])]; saveConfig();
@@ -1075,7 +1082,7 @@ async function transfer(jobs, name) {
 }
 // Modèle GGUF de NyroxDebrid : son dossier entier (<dossier>/gguf/<nom>) est déplacé, après l'arrêt du modèle s'il tourne
 async function moveGguf(g, name) {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: `Déplacer ${name} vers…` });
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: T(`Déplacer ${name} vers…`) });
   if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true, picked: false };
   const to = path.resolve(r.filePaths[0]);
   if (to.toLowerCase() === path.resolve(g.dir).toLowerCase()) return { ok: false, error: 'Le modèle est déjà dans ce dossier.' };
@@ -1099,7 +1106,7 @@ ipcMain.handle('models:move', async (_e, name) => {
   if (g && g.folder) return moveGguf(g, name);
   const m = findModel(name);
   if (!m) return { ok: false, error: 'Modèle introuvable sur le disque.' };
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: `Déplacer ${name} vers…` });
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: T(`Déplacer ${name} vers…`) });
   if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true, picked: false };
   const to = path.resolve(r.filePaths[0]);
   if (to.toLowerCase() === m.dir.toLowerCase()) return { ok: false, error: 'Le modèle est déjà dans ce dossier.' };
@@ -1263,7 +1270,7 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
 
 function notify(title, body) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body, icon: appIconImage(), silent: false });
+  const n = new Notification({ title: T(title), body: T(body), icon: appIconImage(), silent: false });
   n.on('click', showWindow);
   n.show();
 }
@@ -1272,12 +1279,12 @@ function createTray() {
   tray = new Tray(nativeImage.createFromPath(TRAY_ICON));
   tray.setToolTip('NyroxDebrid');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Afficher NyroxDebrid', click: showWindow },
-    { label: 'Nouveau chat', click: () => { showWindow(); send('app:command', 'new-chat'); } },
-    { label: 'Nouveau terminal', click: () => { showWindow(); send('app:command', 'new-terminal'); } },
+    { label: T('Afficher NyroxDebrid'), click: showWindow },
+    { label: T('Nouveau chat'), click: () => { showWindow(); send('app:command', 'new-chat'); } },
+    { label: T('Nouveau terminal'), click: () => { showWindow(); send('app:command', 'new-terminal'); } },
     { type: 'separator' },
-    { label: 'Redémarrer', click: () => { quitting = true; app.relaunch(); app.quit(); } },
-    { label: 'Quitter', click: () => { quitting = true; app.quit(); } },
+    { label: T('Redémarrer'), click: () => { quitting = true; app.relaunch(); app.quit(); } },
+    { label: T('Quitter'), click: () => { quitting = true; app.quit(); } },
   ]));
   tray.on('click', toggleWindow);
 }
@@ -1455,7 +1462,7 @@ function setSessionTitle(id, title) {
   fs.promises.writeFile(TITLES_FILE, JSON.stringify(t, null, 2)).catch(() => {});
 }
 const TITLE_PROMPT = (text) => [
-  'Donne un titre court (2 à 6 mots, en français) qui résume le sujet de la demande ci-dessous, pour nommer une conversation.',
+  'Donne un titre court (2 à 6 mots, dans la langue de la demande) qui résume le sujet de la demande ci-dessous, pour nommer une conversation.',
   'Réponds uniquement par le titre, sans guillemets, sans « Titre : » et sans ponctuation finale.',
   'Tous les sujets sont permis, y compris adultes (NSFW). Le titre ne doit jamais être raciste, homophobe, haineux,',
   'discriminant ou immoral : si le sujet s\'y prête, décris-le de façon neutre (ex. « Demande de blague offensante »).',
@@ -1646,9 +1653,9 @@ const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif
 // Pas de limite de taille pour les images : l'interface les réduit à ~1600 px avant l'envoi.
 ipcMain.handle('dialog:images', async () => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Joindre des images ou des documents', defaultPath: app.getPath('documents'),
+    title: T('Joindre des images ou des documents'), defaultPath: app.getPath('documents'),
     properties: ['openFile', 'multiSelections'], filters: [
-      { name: 'Images et documents', extensions: [...Object.keys(IMG_TYPES), ...fichiers.DOC_EXTS] },
+      { name: T('Images et documents'), extensions: [...Object.keys(IMG_TYPES), ...fichiers.DOC_EXTS] },
       { name: 'Images', extensions: Object.keys(IMG_TYPES) },
       { name: 'Documents', extensions: fichiers.DOC_EXTS },
     ],
@@ -1709,7 +1716,7 @@ ipcMain.handle('recents:add', (_e, cwd) => {
 });
 ipcMain.handle('recents:remove', (_e, cwd) => { config.recents = config.recents.filter(r => r !== cwd); saveConfig(); send('config:changed', publicConfig()); return config.recents; });
 ipcMain.handle('dialog:folder', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: 'Choisir le dossier de travail' });
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], title: T('Choisir le dossier de travail') });
   return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.handle('fs:exists', (_e, p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } });
@@ -1728,7 +1735,7 @@ ipcMain.on('flash', () => { if (win && !win.isFocused()) win.flashFrame(true); }
 // lancement.json (dossier du profil) note l'heure du lancement et l'empreinte des fichiers chargés :
 // il permet de vérifier qu'une mise à jour est bien active.
 const WATCHED = ['main.js', 'preload.js', 'moteur.js', 'fichiers.js', 'memoire.js', 'web.js', 'mcp-sessions.js', 'pont-mobile.js', 'pont-client.js', 'package.json',
-  'src/app.js', 'src/index.html', 'src/styles.css', 'src/mobile.css', 'assets/IA-defaut.ma'].map(f => path.join(__dirname, f)).filter(f => fs.existsSync(f));
+  'src/app.js', 'src/i18n.js', 'src/index.html', 'src/styles.css', 'src/mobile.css', 'assets/IA-defaut.ma', 'assets/IA-defaut-en.ma'].map(f => path.join(__dirname, f)).filter(f => fs.existsSync(f));
 const filesStamp = () => WATCHED.map(f => { try { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); } catch { return '-'; } }).join('|');
 const BOOT_STAMP = filesStamp();
 // App installée : ses fichiers ne changent jamais. Sa mise à jour = un NyroxDebrid-Setup-x.y.z.exe plus récent posé sur le Bureau.
@@ -1781,7 +1788,7 @@ function drpFrame(op, obj) {
 }
 function drpPush() {
   if (!DRP.ready || !DRP.sock) return;
-  const activity = { details: DRP.model ? `Discute avec ${DRP.model}` : 'Assistant IA local', timestamps: { start: DRP.started }, assets: { large_image: 'logo', large_text: 'NyroxDebrid' } };
+  const activity = { details: T(DRP.model ? `Discute avec ${DRP.model}` : 'Assistant IA local'), timestamps: { start: DRP.started }, assets: { large_image: 'logo', large_text: 'NyroxDebrid' } };
   DRP.sock.write(drpFrame(1, { cmd: 'SET_ACTIVITY', nonce: String(Date.now()), args: { pid: process.pid, activity } }));
 }
 function drpConnect(i = 0) {

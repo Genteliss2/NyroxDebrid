@@ -12,44 +12,44 @@ function licenseText(dir) {
 const MIT = (who) => `MIT License\n\nCopyright (c) ${who}\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.`;
 
 const parts = [];
-parts.push(`MENTIONS LÉGALES DE NYROXDEBRID ${pkg.version}
+parts.push(`NYROXDEBRID ${pkg.version} — LEGAL NOTICES
 
-ÉDITEUR
-NyroxDebrid est un projet indépendant et non commercial publié par Genteliss2
-(https://github.com/Genteliss2), sous la licence PolyForm Noncommercial 1.0.0 (voir LICENSE.txt).
+PUBLISHER
+NyroxDebrid is an independent, noncommercial project published by Genteliss2
+(https://github.com/Genteliss2), under the PolyForm Noncommercial License 1.0.0 (see LICENSE.txt).
 
 NON-AFFILIATION
-NyroxDebrid n'est ni affilié, ni approuvé, ni sponsorisé par les auteurs des modèles d'IA (Alibaba Cloud,
-NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), par Hugging Face, par le projet llama.cpp, par
-Discord ni par aucun auteur des composants ci-dessous. Les marques et noms cités appartiennent à leurs
-propriétaires respectifs et ne servent qu'à décrire le fonctionnement du logiciel.
+NyroxDebrid is not affiliated with, endorsed or sponsored by the authors of AI models (Alibaba Cloud,
+NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), Hugging Face, the llama.cpp project, Discord,
+or any author of the components listed below. All trademarks and names belong to their respective
+owners and are only used to describe how the software works.
 
-PROJET CRÉÉ AVEC L'INTELLIGENCE ARTIFICIELLE
-Le code de NyroxDebrid a été écrit avec l'aide d'une IA (« vibe-coding »), puis relu et vérifié par un
-humain. Il peut malgré tout contenir des bugs ou des erreurs. Il est fourni « tel quel », sans garantie.
+A PROJECT MADE WITH ARTIFICIAL INTELLIGENCE
+NyroxDebrid's code was written with the help of an AI ("vibe-coding"), then reviewed and checked by a
+human. It may still contain bugs or errors. It is provided "as is", without warranty.
 
-FONCTIONNEMENT ET DONNÉES
-- Les modèles d'IA fonctionnent entièrement sur votre ordinateur, avec le moteur llama.cpp.
-  Vos conversations, documents et images restent sur votre ordinateur.
-- NyroxDebrid ne collecte aucune donnée : pas de compte, pas de statistiques, pas de publicité.
-- Connexions à Internet, uniquement dans ces cas :
-  · téléchargement des modèles que vous choisissez (huggingface.co, registry.ollama.ai) ;
-  · recherche de mises à jour du moteur llama.cpp (api.github.com) ;
-  · outils de recherche Internet de l'IA, s'ils sont utilisés : la requête est envoyée à DuckDuckGo
-    et les pages demandées sont lues sur leur site ;
-  · « Discord Rich Presence » (désactivé par défaut, activable dans Paramètres → Plugins) : NyroxDebrid indique au
-    logiciel Discord ouvert sur votre PC le nom du modèle utilisé, qui s'affiche dans votre statut.
-- Les réponses d'une IA peuvent être fausses : vérifiez les informations importantes.
+HOW IT WORKS AND YOUR DATA
+- AI models run entirely on your computer, with the llama.cpp engine.
+  Your conversations, documents and images stay on your computer.
+- NyroxDebrid collects no data: no account, no analytics, no ads.
+- Internet connections, only in these cases:
+  · downloading the models you choose (huggingface.co, registry.ollama.ai);
+  · checking for llama.cpp engine updates (api.github.com);
+  · the AI's web search tools, if used: the query is sent to DuckDuckGo
+    and the requested pages are read from their websites;
+  · "Discord Rich Presence" (off by default, can be enabled in Settings → Plugins): NyroxDebrid tells
+    the Discord app running on your PC the name of the model in use, which then appears in your status.
+- AI answers can be wrong: check important information.
 
-MODÈLES D'IA ET RESPONSABILITÉ DE L'UTILISATEUR
-NyroxDebrid ne contient aucun modèle d'IA. Les modèles sont téléchargés par l'utilisateur depuis leur
-source et restent soumis à leur propre licence, consultable sur leur page. NyroxDebrid accepte les
-modèles dits « abliterated » ou « uncensored » (modèles dont les refus ont été retirés par leurs auteurs).
-L'utilisateur est seul responsable du choix des modèles, du respect de leur licence, de l'usage qu'il
-fait du logiciel et des contenus générés, ainsi que du respect des lois de son pays.
+AI MODELS AND USER RESPONSIBILITY
+NyroxDebrid does not include any AI model. Models are downloaded by the user from their source and
+remain subject to their own license, available on their page. NyroxDebrid works with so-called
+"abliterated" or "uncensored" models (models whose refusals were removed by their authors).
+The user is solely responsible for the models they install, for complying with their licenses, for
+how they use the software and the content it generates, and for complying with the laws of their country.
 
-COMPOSANTS TIERS
-NyroxDebrid inclut les composants suivants, chacun sous sa propre licence (texte complet plus bas) :`);
+THIRD-PARTY COMPONENTS
+NyroxDebrid includes the following components, each under its own license (full text below):`);
 
 const comps = [];
 // dépendances livrées avec l'application (voir scripts/build.js)
@@ -59,16 +59,16 @@ for (const d of shipped) {
   const pj = JSON.parse(read(path.join(dir, 'package.json')) || '{}');
   let txt = licenseText(dir);
   if (!txt && d === '@lydell/node-pty-win32-x64') txt = licenseText(path.join(root, 'node_modules', '@lydell', 'node-pty'));
-  comps.push({ name: `${d} ${pj.version || ''}`.trim(), lic: pj.license || 'voir texte', url: (pj.homepage || (pj.repository && (pj.repository.url || pj.repository)) || '').toString().replace(/^git\+/, ''), txt });
+  comps.push({ name: `${d} ${pj.version || ''}`.trim(), lic: pj.license || 'see text', url: (pj.homepage || (pj.repository && (pj.repository.url || pj.repository)) || '').toString().replace(/^git\+/, ''), txt });
 }
 const electronVersion = JSON.parse(read(path.join(root, 'node_modules', 'electron', 'package.json'))).version;
-comps.unshift({ name: `Electron ${electronVersion} (et Chromium)`, lic: 'MIT (Electron) ; licences de Chromium dans LICENSES.chromium.html, livré avec le programme', url: 'https://www.electronjs.org', txt: read(path.join(root, 'node_modules', 'electron', 'LICENSE')) || MIT('Electron contributors') });
+comps.unshift({ name: `Electron ${electronVersion} (and Chromium)`, lic: 'MIT (Electron); Chromium licenses in LICENSES.chromium.html, shipped with the program', url: 'https://www.electronjs.org', txt: read(path.join(root, 'node_modules', 'electron', 'LICENSE')) || MIT('Electron contributors') });
 const cache = path.join(root, '..', 'cache-construction', 'llama-cuda');
-comps.push({ name: 'llama.cpp et ggml (moteur des IA locales, versions CUDA et Vulkan, livrées avec le programme)', lic: 'MIT', url: 'https://github.com/ggml-org/llama.cpp', txt: MIT('2023-2026 The ggml authors') });
-comps.push({ name: 'LLVM OpenMP (libomp.dll, livré avec llama.cpp)', lic: 'Apache-2.0 WITH LLVM-exception', url: 'https://openmp.llvm.org', txt: read(path.join(cache, 'LICENSE-LLVM-OpenMP')) });
-comps.push({ name: 'NVIDIA CUDA Runtime et cuBLAS (cudart64, cublas64, cublasLt64, livrés avec la version CUDA de llama.cpp)', lic: 'NVIDIA CUDA Toolkit End User License Agreement (composants redistribuables)', url: 'https://docs.nvidia.com/cuda/eula/', txt: 'Ces bibliothèques sont la propriété de NVIDIA Corporation et sont redistribuées sans modification,\nconformément au contrat de licence du CUDA Toolkit (Attachment A, composants redistribuables) :\nhttps://docs.nvidia.com/cuda/eula/' });
+comps.push({ name: 'llama.cpp and ggml (local AI engine, CUDA and Vulkan builds, shipped with the program)', lic: 'MIT', url: 'https://github.com/ggml-org/llama.cpp', txt: MIT('2023-2026 The ggml authors') });
+comps.push({ name: 'LLVM OpenMP (libomp.dll, shipped with llama.cpp)', lic: 'Apache-2.0 WITH LLVM-exception', url: 'https://openmp.llvm.org', txt: read(path.join(cache, 'LICENSE-LLVM-OpenMP')) });
+comps.push({ name: 'NVIDIA CUDA Runtime and cuBLAS (cudart64, cublas64, cublasLt64, shipped with the CUDA build of llama.cpp)', lic: 'NVIDIA CUDA Toolkit End User License Agreement (redistributable components)', url: 'https://docs.nvidia.com/cuda/eula/', txt: 'These libraries are the property of NVIDIA Corporation and are redistributed unmodified,\nunder the CUDA Toolkit license agreement (Attachment A, redistributable components):\nhttps://docs.nvidia.com/cuda/eula/' });
 for (const c of comps) parts.push(`- ${c.name} : ${c.lic}${c.url ? ` (${c.url})` : ''}`);
-parts.push('\n\nTEXTE DES LICENCES\n' + '='.repeat(70));
-for (const c of comps) parts.push(`\n${'-'.repeat(70)}\n${c.name}\n${'-'.repeat(70)}\n${c.txt || '(texte de licence non fourni par le paquet : voir ' + c.url + ')'}`);
+parts.push('\n\nLICENSE TEXTS\n' + '='.repeat(70));
+for (const c of comps) parts.push(`\n${'-'.repeat(70)}\n${c.name}\n${'-'.repeat(70)}\n${c.txt || '(license text not provided by the package: see ' + c.url + ')'}`);
 fs.writeFileSync(path.join(root, 'MENTIONS-LEGALES.txt'), '﻿' + parts.join('\n') + '\n', 'utf8');
-console.log('MENTIONS-LEGALES.txt :', comps.length, 'composants');
+console.log('MENTIONS-LEGALES.txt:', comps.length, 'components');
