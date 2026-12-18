@@ -346,11 +346,6 @@ function findModel(name) {
   for (const dir of modelDirs()) { const m = scanDir(dir).find(x => sameModel(x.name, name)); if (m) return { ...m, dir }; }
   return null;
 }
-// Limites propres à certains modèles (choix de l'auteur) : Nemotron-3-Super 120B, très lourd, a droit à plus de mémoire,
-// et son contexte est fixé à 128k (modèle hybride : seules 8 couches sur 88 ont un cache, 0,5 Go à 128k)
-function modelLimits(name) {
-  return /nemotron-3-super/i.test(name || '') ? { ramReserveGB: 2.5, marginDisplay: 1024, maxCtx: 131072 } : null;
-}
 // Moteur llama.cpp : celui téléchargé ou mis à jour dans le dossier de l'utilisateur s'il existe, sinon celui intégré à
 // l'application (resources\llama\cuda pour une carte NVIDIA, resources\llama\vulkan sinon) : rien à télécharger au 1er lancement.
 const USER_LLAMA = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'NyroxDebrid', 'llama');
@@ -367,7 +362,6 @@ const engine = createEngine({
   defaultCtx: () => serverCtx || LOCAL_CTX,
   margin: 512, // Mo laissés libres sur la carte graphique (une seule carte)
   marginDisplay: 1536, marginOther: 64, // plusieurs cartes : 1,5 Go sur celle de l'écran, la ou les autres remplies au maximum
-  limits: modelLimits,
   splitMode: () => config.splitMode || 'layer', // Paramètres → IA → « Répartition multi-GPU »
   splitFile: path.join(app.getPath('userData'), 'compat-split.json'),
   // mémoire vive toujours laissée aux autres logiciels : 12,5 % de la RAM du PC, entre 3 et 8 Go (4 Go sur 32 Go)
@@ -463,12 +457,8 @@ async function gpuBudgetMB(gpus) {
   return Math.max(0, total - used - 400 * gpus.length - 900);
 }
 // Plan d'un modèle : { ctx, fixed (Modelfile), fit ('gpu' | 'partiel' | 'inconnu') }
-async function optimizeModel(model, opts = {}) {
-  const plan = await optimizeModelImpl(model, opts);
-  const lim = modelLimits(model);
-  return lim && lim.maxCtx && plan.ctx > lim.maxCtx ? { ...plan, ctx: lim.maxCtx } : plan;
-}
-async function optimizeModelImpl(model, { force = false } = {}) {
+// mêmes règles pour tous les modèles (aucun réglage propre à un modèle précis)
+async function optimizeModel(model, { force = false } = {}) {
   const j = await showModel(model);
   const fixed = /(?:^|\n)\s*num_ctx\s+(\d+)/.exec(j.parameters || '');
   if (fixed && +fixed[1] >= 4096) return { ctx: +fixed[1], fixed: true, fit: 'inconnu' };

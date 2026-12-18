@@ -184,19 +184,37 @@ module.exports = function createEngine(o) {
   const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.once('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
   let inner = 0; // port du llama-server en cours
   // Limite de mémoire vive : la mémoire de travail de llama-server est plafonnée (limite « dure » de Windows, sans droits
-  // administrateur) à la RAM disponible au chargement moins o.ramReserveGB. Le modèle étant lu depuis son fichier (mmap),
-  // ce qui dépasse retourne au cache de Windows ou est relu depuis le SSD : les autres logiciels gardent toujours leur marge.
-  function capRam(pid, entry) {
+  // administrateur) pour que les autres logiciels gardent toujours o.ramReserveGB de RAM disponible. Le plafond est
+  // recalculé toutes les 10 s (mémoire de travail du moteur + RAM disponible − marge) : il monte quand de la RAM se libère
+  // et descend quand un autre logiciel en a besoin. Le modèle étant lu depuis son fichier (mmap), ce qui dépasse retourne
+  // au cache de Windows ou est relu depuis le SSD. Un seul PowerShell par chargement, qui s'arrête avec le moteur.
+  // (Avant : plafond figé au chargement → un modèle chargé pendant que le PC était occupé restait bridé et relisait le SSD.)
+  function capRam(pid, entry, onCap) {
     const reserve = limitsOf(entry).ramReserveGB;
     if (!reserve) return Promise.resolve(null);
     // marge de sécurité : pilote CUDA et cache de fichiers de Windows prennent aussi un peu de mémoire hors de ce plafond
-    const cap = Math.max(2 * 1073741824, os.freemem() - (reserve + 1.5) * 1073741824); // +1,5 Go : mesuré 3,3 Go au lieu de 4 avec +1
+    const margin = Math.round((reserve + 1.5) * 1073741824); // +1,5 Go : mesuré 3,3 Go au lieu de 4 avec +1
     const ps = `$s=@'
 using System; using System.Runtime.InteropServices;
 public static class Ws { [DllImport("kernel32.dll", SetLastError=true)] public static extern IntPtr OpenProcess(int a, bool i, int p);
-[DllImport("kernel32.dll", SetLastError=true)] public static extern bool SetProcessWorkingSetSizeEx(IntPtr h, UIntPtr mn, UIntPtr mx, int f); }
-'@; Add-Type -TypeDefinition $s; $h=[Ws]::OpenProcess(0x0500, $false, ${pid}); if ([Ws]::SetProcessWorkingSetSizeEx($h, [UIntPtr]::new(16777216), [UIntPtr]::new(${cap}), 0x6)) { 'ok' } else { 'erreur ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error() }`;
-    return new Promise((res) => execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, timeout: 30000 }, (e, so) => res(/ok/.test(so || '') ? cap : null)));
+[DllImport("kernel32.dll", SetLastError=true)] public static extern bool SetProcessWorkingSetSizeEx(IntPtr h, UIntPtr mn, UIntPtr mx, int f);
+[StructLayout(LayoutKind.Sequential)] public class Mem { public uint len = 64; public uint load; public ulong total, avail, tpf, apf, tv, av, aev; }
+[DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx([In, Out] Mem m); }
+'@; Add-Type -TypeDefinition $s; $h=[Ws]::OpenProcess(0x0500, $false, ${pid}); $p=Get-Process -Id ${pid}; $last=0
+while (-not $p.HasExited) { $m=New-Object Ws+Mem; [void][Ws]::GlobalMemoryStatusEx($m); $p.Refresh()
+$cap=[uint64][Math]::Max(2GB, [double]$p.WorkingSet64 + $m.avail - ${margin})
+if ([Math]::Abs([double]$cap - $last) -gt 256MB) { if ([Ws]::SetProcessWorkingSetSizeEx($h, [UIntPtr]::new(16777216), [UIntPtr]::new($cap), 0x6)) { $last=$cap; 'cap ' + $cap } else { 'erreur ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error() } }
+Start-Sleep -Seconds 10 }`;
+    return new Promise((res) => {
+      let first = true;
+      const done = (v) => { if (first) { first = false; res(v); } };
+      const c = spawn('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+      c.stdout.on('data', (d) => {
+        for (const m of String(d).matchAll(/cap (\d+)|erreur/g)) { const v = m[1] ? +m[1] : null; if (v && onCap) onCap(v); done(v); }
+      });
+      c.on('exit', () => done(null));
+      c.on('error', () => done(null));
+    });
   }
 
   // Plusieurs cartes : un modèle qui tient entièrement sur la carte principale (CUDA0, la plus rapide) n'utilise qu'elle.
@@ -249,7 +267,8 @@ public static class Ws { [DllImport("kernel32.dll", SetLastError=true)] public s
     if (!o.benchFile) return null;
     const key = `${entry.name}|${entry.size}|vram-${(await nvsmi('memory.total')).join('+') || 'aucune'}|ram-${Math.round(os.totalmem() / 1073741824)}|marges-${await margins(entry)}`;
     const saved = readBench()[key];
-    if (saved) return saved.failed ? null : saved;
+    // un débordement sur le SSD dépend de la RAM libre au chargement : jamais gardé, réévalué à chaque chargement
+    if (saved && !saved.spill) return saved.failed ? null : saved;
     const freeMB = (await nvsmi('memory.free')).reduce((s, v) => s + v, 0);
     if (entry.size < freeMB * 1048576 * 0.9) return null; // tient dans les cartes : réglages par défaut, rien à gagner
     const exe = path.join(o.llamaDir, 'llama-bench.exe');
@@ -268,10 +287,10 @@ public static class Ws { [DllImport("kernel32.dll", SetLastError=true)] public s
       // du nombre de passes, donc des grands lots (2048 tokens par passe = 4 fois moins de relectures qu'avec 512, mesuré sur
       // Nemotron 120B). Mesurer y prendrait plus de 10 minutes : réglage fixe, tous les threads.
       const totalMB = (await nvsmi('memory.total')).reduce((s, v) => s + v, 0);
-      const spills = entry.size - (totalMB * 1048576) - Math.max(0, os.freemem() - (limitsOf(entry).ramReserveGB || 0) * 1073741824) > 16 * 1073741824; // gros débordement (Nemotron)
+      const spills = entry.size - (totalMB * 1048576) - Math.max(0, os.freemem() - (limitsOf(entry).ramReserveGB || 0) * 1073741824) > 16 * 1073741824; // gros débordement
       if (spills) {
+        // pas enregistré : au prochain chargement, avec plus de RAM libre, le modèle sera mesuré normalement
         const res = { ub: 2048, t: os.cpus().length, spill: true, at: new Date().toISOString() };
-        all[key] = res; fs.writeFileSync(o.benchFile, JSON.stringify(all, null, 2));
         note(`« ${entry.name} » dépasse la mémoire des cartes et la RAM : une partie sera lue depuis le SSD (lent). Réglages adaptés : grands lots de 2048, ${res.t} threads.`);
         return res;
       }
@@ -373,7 +392,7 @@ public static class Ws { [DllImport("kernel32.dll", SetLastError=true)] public s
       const keep = (d) => { tail = (tail + d).slice(-6000); };
       proc.stdout.on('data', keep); proc.stderr.on('data', keep);
       const me = { name: entry.name, ctx, proc, entry, sizeVram: 0, expires: null, timer: null, ramCap: null };
-      capRam(proc.pid, entry).then((c) => { me.ramCap = c; });
+      capRam(proc.pid, entry, (c) => { me.ramCap = c; }); // plafond ajusté en continu
       cur = me;
       proc.on('exit', () => { if (cur === me) { clearTimeout(me.timer); cur = null; } });
       for (let i = 0; i < 1200; i++) { // jusqu'à 10 min (gros modèle lu depuis le disque)
