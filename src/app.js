@@ -3151,7 +3151,8 @@ function setupMobileSettings() {
     owner: 'Propriétaire : accès complet à ce PC, comme toi. À réserver à tes propres appareils.',
   };
   const showRole = () => { $$('.pb-role button', box).forEach(b => b.classList.toggle('on', b.dataset.r === role)); $('.pb-role-help', box).textContent = ROLE_HELP[role]; };
-  $$('.pb-role button', box).forEach(b => b.onclick = () => { if (role === b.dataset.r) return; role = b.dataset.r; showRole(); pair.onclick(); });
+  // partage invité en développement : désactivé, seul le rôle propriétaire peut être choisi
+  $$('.pb-role button', box).forEach(b => b.onclick = () => { if (role === b.dataset.r || b.dataset.r === 'guest') return; role = b.dataset.r; showRole(); pair.onclick(); });
   const showPairing = () => {
     if (!pairing) return;
     which = 'remote';

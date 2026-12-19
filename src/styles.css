@@ -1,3 +1,5 @@
+/* l'attribut hidden masque toujours, même si une classe impose un display */
+[hidden] { display: none !important; }
 :root {
   --bg: #0e0e12;
   --bg-2: #121218;
