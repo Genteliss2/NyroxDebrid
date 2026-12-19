@@ -1,7 +1,7 @@
 ﻿; Personnalisation de l'installateur NyroxDebrid (electron-builder, NSIS)
 ;  - écran « NyroxDebrid est déjà installé » : mettre à jour / réinstaller / désinstaller
 ;  - fermeture propre de NyroxDebrid avant de remplacer ses fichiers (arrête aussi son propre moteur d'IA)
-;  - le Setup ne contient que l'application : Ollama et l'IA sont proposés par l'app au premier lancement
+;  - le Setup contient l'application et le moteur llama.cpp ; les IA se téléchargent depuis l'app
 ;  - désinstallation : propose de supprimer aussi les données de l'utilisateur et les IA téléchargées
 ; NyroxDebrid est indépendant de tout autre logiciel : il n'arrête ni ne supprime aucun autre programme.
 
@@ -18,7 +18,7 @@ Var pid
   !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
   ${if} $R0 == 0
   ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-    DetailPrint "Fermeture de NyroxDebrid..."
+    DetailPrint "Closing NyroxDebrid..."
     Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --quit'
     StrCpy $R1 0
     nyxWaitQuit:
@@ -61,24 +61,24 @@ Var pid
       ${if} $nyxInstalled == ""
         Abort
       ${endIf}
-      !insertmacro MUI_HEADER_TEXT "NyroxDebrid est déjà installé" "Version installée : $nyxInstalled  -  version de ce programme : ${VERSION}"
+      !insertmacro MUI_HEADER_TEXT "NyroxDebrid is already installed" "Installed version: $nyxInstalled  -  this installer: ${VERSION}"
       nsDialogs::Create 1018
       Pop $0
       ${if} $nyxCmp == 2
-        StrCpy $1 "Une version plus récente de NyroxDebrid est disponible : $nyxInstalled  →  ${VERSION}."
-        StrCpy $2 "Mettre à jour vers la version ${VERSION} (recommandé)"
+        StrCpy $1 "A newer version of NyroxDebrid is available: $nyxInstalled  →  ${VERSION}."
+        StrCpy $2 "Update to version ${VERSION} (recommended)"
       ${elseIf} $nyxCmp == 0
-        StrCpy $1 "NyroxDebrid est déjà à jour (version ${VERSION})."
-        StrCpy $2 "Réinstaller la version ${VERSION} (réparation)"
+        StrCpy $1 "NyroxDebrid is already up to date (version ${VERSION})."
+        StrCpy $2 "Reinstall version ${VERSION} (repair)"
       ${else}
-        StrCpy $1 "La version installée ($nyxInstalled) est plus récente que celle de ce programme (${VERSION})."
-        StrCpy $2 "Remplacer par la version ${VERSION} (plus ancienne)"
+        StrCpy $1 "The installed version ($nyxInstalled) is newer than this installer (${VERSION})."
+        StrCpy $2 "Replace with version ${VERSION} (older)"
       ${endIf}
-      ${NSD_CreateLabel} 0 0 100% 34u "$1$\r$\n$\r$\nVos réglages, vos conversations et vos IA sont conservés. NyroxDebrid sera fermé pendant l'opération."
+      ${NSD_CreateLabel} 0 0 100% 34u "$1$\r$\n$\r$\nYour settings, conversations and AI models are kept. NyroxDebrid will be closed during the operation."
       Pop $0
       ${NSD_CreateRadioButton} 10u 44u 95% 14u "$2"
       Pop $nyxOptInstall
-      ${NSD_CreateRadioButton} 10u 64u 95% 14u "Désinstaller NyroxDebrid de cet ordinateur"
+      ${NSD_CreateRadioButton} 10u 64u 95% 14u "Uninstall NyroxDebrid from this computer"
       Pop $nyxOptRemove
       ${NSD_Check} $nyxOptInstall
       nsDialogs::Show
@@ -105,7 +105,7 @@ Var pid
   CreateDirectory "$APPDATA\NyroxDebrid\sessions"
   ${ifNot} ${FileExists} "$APPDATA\NyroxDebrid\profil\config.json"
     FileOpen $R3 "$APPDATA\NyroxDebrid\profil\config.json" w
-    FileWrite $R3 '{$\r$\n  "localAtStartup": true,$\r$\n  "permissionMode": "manual"$\r$\n}$\r$\n'
+    FileWrite $R3 '{$\r$\n  "localAtStartup": true,$\r$\n  "permissionMode": "manual",$\r$\n  "uiLang": "en",$\r$\n  "firstLoadInfoDone": false$\r$\n}$\r$\n'
     FileClose $R3
   ${endIf}
   ${ifNot} ${FileExists} "$APPDATA\NyroxDebrid\journal-ia-locale.json"
@@ -121,16 +121,16 @@ Var pid
   ${endIf}
   ${if} $R2 == 0
     SetOverwrite on
-    File "/oname=$APPDATA\NyroxDebrid\IA.ma" "${PROJECT_DIR}\assets\IA-defaut.ma"
+    ; nouvelle installation : interface et consignes en anglais
+    File "/oname=$APPDATA\NyroxDebrid\IA.ma" "${PROJECT_DIR}\assets\IA-defaut-en.ma"
   ${endIf}
 !macroend
 
 ; ---------- Désinstallation complète ----------
 ; Propose aussi de supprimer les données de l'utilisateur et les IA téléchargées par NyroxDebrid (pas pendant une mise à jour).
-; Ollama, utilisable par d'autres logiciels, n'est jamais désinstallé ici.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    MessageBox MB_YESNO|MB_ICONQUESTION "Supprimer aussi vos données NyroxDebrid (réglages, conversations) et les IA téléchargées par NyroxDebrid ?$\r$\n$\r$\nChoisissez « Non » pour les garder en vue d'une réinstallation." /SD IDNO IDNO keepData
+    MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your NyroxDebrid data (settings, conversations) and the AI models and tools downloaded by NyroxDebrid?$\r$\n$\r$\nChoose “No” to keep them for a future reinstall." /SD IDNO IDNO keepData
       RMDir /r "$APPDATA\NyroxDebrid"
       RMDir /r "$LOCALAPPDATA\NyroxDebrid"
     keepData:

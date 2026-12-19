@@ -133,7 +133,7 @@
 
   // ---------- Flux d'événements (reprise automatique après une coupure) ----------
   function listen() {
-    const es = new EventSource(`/pont/events?k=${encodeURIComponent(cle)}&c=${cid}`);
+    const es = new EventSource(`/pont/events?c=${cid}`); // authentifié par le cookie protégé : la clé ne passe jamais dans l'adresse
     let lost = null;
     es.onopen = () => { clearTimeout(lost); banner(false); recheck(); }; // reconnexion (le PC a peut-être été relancé à jour)
     es.onerror = () => { clearTimeout(lost); lost = setTimeout(() => banner(true), 1500); }; // petite coupure : rien n'est affiché
@@ -169,7 +169,7 @@
     return new Promise((resolve) => {
       const el = screen(`<h2>PC injoignable</h2>
         <p class="pe-sub">${NAME ? `« ${esc(NAME)} » ne répond pas.` : 'Ton PC ne répond pas.'} Vérifie que :</p>
-        <ul class="pe-list"><li>le PC est allumé et NyroxDebrid est ouvert ;</li><li>l'accès iPhone est activé dans ses Paramètres ;</li><li>hors de chez toi : Tailscale est activé sur l'iPhone.</li></ul>
+        <ul class="pe-list"><li>le PC est allumé et NyroxDebrid est ouvert ;</li><li>l'accès iPhone est activé dans ses Paramètres ;</li><li>Tailscale est connecté sur l'iPhone et sur le PC.</li></ul>
         <button class="pe-btn">Réessayer</button><p class="pe-hint">Nouvel essai automatique…</p>`);
       let done = false;
       const go = () => { if (done) return; done = true; clearTimeout(t); window.removeEventListener('online', go); document.removeEventListener('visibilitychange', vis); showConnecting(); resolve(); };

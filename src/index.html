@@ -31,6 +31,9 @@
   <div id="main">
     <aside id="sidebar">
 
+      <!-- Outils gratuits à télécharger (génération d'images…) -->
+      <button id="btn-tools" class="tools-btn" title="Outils gratuits à télécharger (génération d'images…)"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 00-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 005.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z"/></svg><span>Outils</span></button>
+
       <div class="side-section">
         <div class="side-label">Projet</div>
         <button id="btn-project" class="project-btn" title="Changer de dossier (Ctrl+O)">
@@ -67,6 +70,8 @@
         <button id="btn-settings" class="icon-btn" title="Paramètres (bientôt disponible)">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
         </button>
+        <!-- Vérifier les mises à jour (release GitHub) -->
+        <button id="btn-update" class="icon-btn" title="Vérifier les mises à jour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/></svg></button>
       </div>
     </aside>
 
@@ -188,9 +193,10 @@
         <div class="st-row"><div class="st-ico" style="--c:#7c83ff"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></div><span>Accès depuis l'iPhone<small class="st-sub" id="st-mobile-sub">Utiliser NyroxDebrid depuis un téléphone connecté au même Wi-Fi</small></span><label class="toggle"><input type="checkbox" id="st-mobile-on"><i></i></label></div>
         <button id="st-mobile-pair" class="st-row st-link hidden"><div class="st-ico" style="--c:#30d158"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></svg></div><span>Appairer un appareil<small id="st-mobile-code">Affiche un QR code et un code à 6 chiffres, valables 5 minutes</small></span></button>
         <div id="st-mobile-pairbox" class="st-pairbox hidden">
-          <div class="pb-role segmented-mini"><button data-r="guest" class="on">Invité</button><button data-r="owner">Propriétaire</button></div>
+          <!-- partage invité désactivé (audit de sécurité) : seul le rôle propriétaire est proposé -->
+          <div class="pb-role segmented-mini" hidden><button data-r="guest">Invité</button><button data-r="owner" class="on">Propriétaire</button></div>
           <p class="pb-role-help"></p>
-          <div class="pb-seg segmented-mini"><button data-k="remote" class="on">Partout (Tailscale)</button><button data-k="lan">Même Wi-Fi</button></div>
+          <div class="pb-seg segmented-mini" hidden><button data-k="remote" class="on">Tailscale (HTTPS)</button></div>
           <img class="pb-qr" alt="QR code d'appairage">
           <div class="pb-code"></div>
           <div class="pb-link"><span></span><button class="pb-copy" title="Copier le lien">Copier</button></div>
@@ -251,6 +257,22 @@
     <div class="ia-foot">
       <span class="ia-state" id="mem-hint"><span>L'IA propose ses souvenirs, tu valides chacun d'eux.</span></span>
       <button id="mem-reflect" class="ia-save" title="Demande à l'IA de l'onglet ouvert ce qu'elle devrait retenir de cette conversation">🧠 Faire le point sur la conversation</button>
+    </div>
+  </div>
+
+  <!-- Outils téléchargeables : même panneau vitré que la mémoire -->
+  <div id="tools-catcher" class="hidden"></div>
+  <div id="tools-panel" class="ia-closed" role="dialog" aria-label="Outils">
+    <div class="ia-head">
+      <div class="ia-title">
+        <div class="st-ico" style="--c:#30d158"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 00-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 005.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z"/></svg></div>
+        <div><h2>Outils</h2><span class="ia-sub">Outils gratuits à télécharger depuis leur source officielle</span></div>
+      </div>
+      <button class="st-close tools-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="mem-list" id="tools-list"></div>
+    <div class="ia-foot">
+      <span class="ia-state"><span>Téléchargés seulement si tu le demandes, jamais inclus dans l’installateur. Chaque outil garde sa propre licence.</span></span>
     </div>
   </div>
 
@@ -336,7 +358,7 @@
         les suppléments ci-dessous depuis leurs sites officiels. Ensuite, l’IA intégrée fonctionne <b>sans Internet</b>,
         directement sur cet ordinateur : vos conversations ne le quittent pas.</p>
       <ul class="fr-steps">
-        <li data-step="ollama"><i></i><div><b>llama.cpp</b><span>le moteur qui fait tourner les IA sur cet ordinateur (cartes graphiques + mémoire)</span></div></li>
+        <li data-step="engine"><i></i><div><b>llama.cpp</b><span>le moteur qui fait tourner les IA sur cet ordinateur (cartes graphiques + mémoire)</span></div></li>
         <li data-step="model"><i></i><div><b>L’IA adaptée à votre ordinateur</b><span class="fr-model">voit les images et parle français</span></div></li>
       </ul>
       <div class="fr-bar"><i></i></div>

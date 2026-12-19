@@ -1,8 +1,8 @@
 {
     "name": "nyroxdebrid",
     "productName": "NyroxDebrid",
-    "version": "2.3.0",
-    "displayVersion": "2.3.0",
+    "version": "2.4.1",
+    "displayVersion": "2.4.1",
     "description": "Interface pour utiliser des IA en local, compatible avec les modèles abliterated et uncensored",
     "main": "main.js",
     "private": true,
@@ -10,7 +10,6 @@
         "start": "electron .",
         "icon": "python scripts/make_icon.py",
         "package": "node scripts/build.js",
-        "fetch-ollama": "node scripts/fetch-ollama.js",
         "setup": "node scripts/mentions-legales.js && node scripts/build.js && electron-builder --win nsis --prepackaged ../app && node -e \"require('fs').rmSync('../app', { recursive: true, force: true })\""
     },
     "dependencies": {
@@ -50,9 +49,9 @@
             "installerIcon": "assets/icon.ico",
             "uninstallerIcon": "assets/icon.ico",
             "installerLanguages": [
-                "fr_FR"
+                "en_US"
             ],
-            "language": "1036",
+            "language": "1033",
             "deleteAppDataOnUninstall": false,
             "include": "scripts/installer.nsh",
             "runAfterFinish": true,

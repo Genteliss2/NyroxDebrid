@@ -20,7 +20,7 @@ NyroxDebrid is an independent, noncommercial project published by Genteliss2
 
 NON-AFFILIATION
 NyroxDebrid is not affiliated with, endorsed or sponsored by the authors of AI models (Alibaba Cloud,
-NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), Hugging Face, the llama.cpp project, Discord,
+NVIDIA, Meta, Mistral AI, Google, OpenAI, Anthropic…), Hugging Face, the llama.cpp project, Ollama (whose public model catalog is used by the "Originals" library), Discord,
 or any author of the components listed below. All trademarks and names belong to their respective
 owners and are only used to describe how the software works.
 
@@ -35,6 +35,11 @@ HOW IT WORKS AND YOUR DATA
 - Internet connections, only in these cases:
   · downloading the models you choose (huggingface.co, registry.ollama.ai);
   · checking for llama.cpp engine updates (api.github.com);
+  · downloading the optional tools you choose with the "Tools" button (github.com, huggingface.co);
+  · the iPhone companion, if you turn it on: it is published on your private Tailscale network with "tailscale serve"
+    (HTTPS); traffic between your iPhone and your PC is end-to-end encrypted;
+  · checking for updates, only when you click "Check for updates" (api.github.com), and downloading
+    the new installer if you accept (github.com);
   · the AI's web search tools, if used: the query is sent to DuckDuckGo
     and the requested pages are read from their websites;
   · "Discord Rich Presence" (off by default, can be enabled in Settings → Plugins): NyroxDebrid tells
@@ -47,6 +52,17 @@ remain subject to their own license, available on their page. NyroxDebrid works 
 "abliterated" or "uncensored" models (models whose refusals were removed by their authors).
 The user is solely responsible for the models they install, for complying with their licenses, for
 how they use the software and the content it generates, and for complying with the laws of their country.
+
+OPTIONAL TOOLS (downloaded only on request, never included in the installer)
+Each tool is downloaded from its official source (or an official copy published under the same license),
+without any account, and remains subject to its own license:
+- stable-diffusion.cpp (image generation engine, Vulkan build): MIT — https://github.com/leejet/stable-diffusion.cpp
+- FLUX.1 schnell (Black Forest Labs), GGUF copy by second-state: Apache 2.0 —
+  https://huggingface.co/black-forest-labs/FLUX.1-schnell
+- Stable Diffusion XL base 1.0 (Stability AI): CreativeML OpenRAIL++-M —
+  https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0 — this license includes use-based
+  restrictions (Attachment A) that the user must respect; SDXL VAE fp16 fix (madebyollin): MIT.
+The user is solely responsible for the images they generate and for how they use them.
 
 THIRD-PARTY COMPONENTS
 NyroxDebrid includes the following components, each under its own license (full text below):`);

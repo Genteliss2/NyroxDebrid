@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
+
+## [2.4.1] — 2026-12-18
+(2.4.0 was an internal build and was not published.)
+### Added
+- **Tools** button (top of the sidebar): optional free tools downloaded on request, never included in the installer.
+  First tools: image generation with **FLUX.1 schnell** (Apache 2.0) and **Stable Diffusion XL** (OpenRAIL++-M), run by
+  stable-diffusion.cpp (Vulkan). The AI's image tool is offered only once an image tool is installed.
+- **Check for updates** button (next to the Settings gear): compares the app version with the latest GitHub release,
+  downloads the new installer if you accept (SHA-256 checksum verified), then opens it.
+- First-launch message explaining that the first load of each model takes a few minutes (auto-optimization).
+- `tests/securite.test.js`: automated safety checks.
+### Changed
+- The installer is now in **English only**; a new install starts with the English interface and English AI instructions.
+- More of the interface translated (performance panel, model button, library tags, step counter, session titles).
+### Fixed
+- New installs created French settings and French AI instructions (English is the default).
+- The AI was offered an image tool that wasn't installed (FLUX.1-dev via Python).
+### Removed
+- Dead code left over from the Ollama engine (used before 2.0): `fetch-ollama.js`, old server cleanup, unused
+  checks and messages. The "Originals" library still uses Ollama's public catalog, and older Ollama-format models on disk
+  are still read.
+### Security
+- System folder protection now follows **symbolic links and junctions** (a junction to `C:\Windows` was not protected).
+- Commands that can't be analyzed (encoded, assembled, `Invoke-Expression`, relaunched in another shell) always require
+  approval, even in "Unrestricted" mode.
+- IPC requests are accepted only from the app's own page; the window renderer now runs in Electron's **sandbox**.
+- iPhone companion: now **HTTPS only, through Tailscale** (`tailscale serve`, real certificate, end-to-end encrypted);
+  the app only listens on the PC itself, the plain-HTTP "Same Wi-Fi" mode is removed. A window explains what is needed
+  (free Tailscale account, HTTPS certificates enabled) when the companion is turned on. **Guest sharing disabled**
+  server-side (owner devices only), the device key no longer appears in URLs (HttpOnly + Secure cookie), cookie parsing fixed. Guests can never use a permission mode or rule that skips confirmations.
+
+## [2.3.0] — 2026-12-18
+### Added
+- English interface by default, with a **Language / Langue** setting (English, Français). Existing installs stay in French.
+### Changed
+- Smarter auto-optimizer, the same rules for every model: the engine's RAM limit adjusts every 10 seconds to the
+  memory actually free, instead of being frozen at load time; the "spills to SSD" decision is re-evaluated at each load.
+- License, legal notices and developer guide in English.
+
+## [2.2.2] — 2026-12-18
+- First public release: local AI app for Windows (llama.cpp engine, CUDA and Vulkan), GGUF model library,
+  automatic hardware tuning, conversation memory, document and image reading, AI tools with permission requests.

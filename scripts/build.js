@@ -43,7 +43,7 @@ function findZip() {
   // Fichiers de l'application
   const stagApp = path.join(staging, 'resources', 'app');
   fs.mkdirSync(stagApp, { recursive: true });
-  for (const f of ['main.js', 'preload.js', 'package.json', 'moteur.js', 'fichiers.js', 'web.js', 'memoire.js', 'llama.js', 'pont-mobile.js', 'pont-client.js', 'LICENSE.txt', 'MENTIONS-LEGALES.txt']) fs.copyFileSync(path.join(root, f), path.join(stagApp, f));
+  for (const f of ['main.js', 'preload.js', 'package.json', 'moteur.js', 'fichiers.js', 'web.js', 'memoire.js', 'llama.js', 'outils.js', 'pont-mobile.js', 'pont-client.js', 'LICENSE.txt', 'MENTIONS-LEGALES.txt']) fs.copyFileSync(path.join(root, f), path.join(stagApp, f));
   for (const d of ['src', 'assets']) fs.cpSync(path.join(root, d), path.join(stagApp, d), { recursive: true });
   const deps = Object.keys(pkg.dependencies || {});
   deps.push('@lydell/node-pty-win32-x64');

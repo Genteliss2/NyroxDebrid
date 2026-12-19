@@ -1163,7 +1163,7 @@ libCatcher.onclick = closeLibrary;
 $('.lib-close', libPanel).onclick = closeLibrary;
 
 // ---------- IA locale ----------
-// Noms personnalisés des IA locales (pinceau dans le menu) : purement d'affichage, Ollama garde le vrai nom
+// Noms personnalisés des IA locales (pinceau dans le menu) : purement d'affichage, le moteur garde le vrai nom
 const aliasOf = (name) => (name && S.cfg && S.cfg.localAliases && S.cfg.localAliases[name]) || name;
 function saveAlias(name, alias) {
   const map = { ...(S.cfg.localAliases || {}) };
@@ -1339,7 +1339,7 @@ async function toggleLocalMenu(tab, menuEl) {
   const ready = Promise.all([api.localModels(), api.hwRecommend().catch(() => null)]);
   const quick = await Promise.race([ready, new Promise(res => setTimeout(() => res(null), 250))]);
   if (quick) { fillLocalMenu(tab, menuEl, ...quick); lmOpen(menuEl); return; }
-  // démarrage d'Ollama (plus long) : message d'attente, puis passage en douceur à la liste
+  // démarrage du moteur (plus long) : message d'attente, puis passage en douceur à la liste
   menuEl.innerHTML = '';
   const wait = h('div', 'lm-msg'); wait.append(h('span', 'spin'), document.createTextNode('Recherche des IA installées… (démarrage du moteur si besoin)'));
   menuEl.appendChild(wait);
@@ -1358,9 +1358,9 @@ function fillLocalMenu(tab, menuEl, r, rr) {
   }
   menuEl.appendChild(head);
   if (!r.ok) menuEl.appendChild(h('div', 'lm-msg', r.error || 'IA locale indisponible.'));
-  if (!r.ok && r.missing === 'ollama') {
+  if (!r.ok && r.missing === 'engine') {
     const ib = h('button', ''); ib.append(document.createTextNode('Installer le moteur llama.cpp'), h('small', '', 'depuis GitHub (version officielle), sans droits administrateur'));
-    ib.onclick = (e) => { e.stopPropagation(); installOllama(tab, menuEl, ib); };
+    ib.onclick = (e) => { e.stopPropagation(); installEngine(tab, menuEl, ib); };
     menuEl.appendChild(ib);
   }
   else if (!r.models.length) menuEl.appendChild(h('div', 'lm-msg', 'Aucun modèle installé pour l’instant.'));
@@ -1401,17 +1401,17 @@ function renderRec(tab, menuEl, box, rr) {
   };
   box.appendChild(b);
 }
-// Téléchargement + installation d'Ollama (installateur officiel), avec la progression dans le bouton
-async function installOllama(tab, menuEl, btn) {
+// Téléchargement + installation du moteur llama.cpp (release officielle), avec la progression dans le bouton
+async function installEngine(tab, menuEl, btn) {
   if (btn.disabled) return;
   btn.disabled = true;
   const small = $('small', btn);
   small.textContent = 'Téléchargement…';
   const off = api.onSetupProgress((p) => {
-    if (p.what !== 'ollama') return;
+    if (p.what !== 'engine') return;
     small.textContent = p.installing ? 'Installation… (1 à 2 minutes)' : p.total ? `Téléchargement… ${Math.round(p.got / p.total * 100)} %` : `Téléchargement… ${Math.round(p.got / 1048576)} Mo`;
   });
-  const r = await api.installComponent('ollama');
+  const r = await api.installComponent('engine');
   off();
   if (!r.ok) { toast(r.error, true); btn.disabled = false; small.textContent = 'réessayer'; return; }
   toast('Le moteur llama.cpp est installé : choisissez une IA dans la bibliothèque de modèles.');
@@ -1458,7 +1458,6 @@ function warmLocal(tab, name) {
     else {
       const opt = r.ctx ? ` · contexte ${r.ctx.toLocaleString('fr-FR')} tokens${r.fit === 'gpu' ? ', 100 % carte graphique' : r.fit === 'partiel' ? ', en partie sur le processeur (modèle trop gros)' : ''}${r.fixed ? ' (réglage du modèle)' : ''}` : '';
       toast(`${aliasOf(name)} est prêt${r.seconds > 1 ? ` (chargé en ${r.seconds} s)` : ''}${opt}.`);
-      if (r.external) toast("Ollama était déjà ouvert avec ses propres réglages : fermez-le pour profiter des réglages optimisés de NyroxDebrid.", true);
     }
     return r;
   });
@@ -1526,7 +1525,7 @@ async function startChatImpl(tab) {
   tab.stderr = '';
   const r = await api.chatStart({ tabId: tab.id, cwd: tab.cwd, model: tab.model, permissionMode: tab.mode, resume: tab.ephemeral ? null : tab.sessionId, ephemeral: tab.ephemeral, local: tab.local || null });
   if (!r.ok) {
-    const hint = r.missing === 'ollama' ? ' Ouvrez le menu « IA » pour installer le moteur llama.cpp.' : '';
+    const hint = r.missing === 'engine' ? ' Ouvrez le menu « IA » pour installer le moteur llama.cpp.' : '';
     sysLine(tab, `Impossible de lancer l’IA : ${r.error}${hint}`, true);
     return false;
   }
@@ -2860,11 +2859,152 @@ $('#mem-reflect').onclick = () => {
   if (!tab) { toast(`Ouvre d'abord la conversation sur laquelle l'IA doit faire le point.`, true); return; }
   if (tab.ephemeral) { toast(`Session éphémère : rien n'y est retenu. Garde la session pour pouvoir mémoriser.`, true); return; }
   closeMem();
-  tab.ta.value = `Fais le point sur notre conversation pour ta mémoire. Relis-la et repère : (1) les erreurs que tu as faites et qui ont été corrigées, (2) mes préférences durables, (3) les infos durables sur un projet ou un programme. ` +
+  tab.ta.value = L(`Fais le point sur notre conversation pour ta mémoire. Relis-la et repère : (1) les erreurs que tu as faites et qui ont été corrigées, (2) mes préférences durables, (3) les infos durables sur un projet ou un programme. ` +
     `Avant de proposer, vérifie avec memoire_chercher que ce n'est pas déjà retenu (si une note existe, complète-la avec remplace). ` +
-    `Propose ensuite chaque idée avec memoire_noter, une note courte par idée. S'il n'y a rien de durable à retenir, dis-le simplement, sans rien inventer.`;
+    `Propose ensuite chaque idée avec memoire_noter, une note courte par idée. S'il n'y a rien de durable à retenir, dis-le simplement, sans rien inventer.`);
   sendPrompt(tab);
 };
+// ---------- Outils téléchargeables ----------
+// Bouton « Outils » de la barre latérale : outils gratuits (génération d'images…) téléchargés à la demande (outils.js).
+// Une fois installé, l'outil d'image est proposé à l'IA dans les nouvelles conversations.
+const toolsPanel = $('#tools-panel'), toolsCatcher = $('#tools-catcher'), toolsBtn = $('#btn-tools');
+const TOOLS_UI = { list: [], prog: {} };
+const toolsOpen = () => !toolsPanel.classList.contains('ia-closed') && !toolsPanel.dataset.closing;
+const KIND_LABEL = { image: 'Génération d’images' };
+function renderTools() {
+  const box = $('#tools-list'); box.innerHTML = '';
+  let kind = null;
+  for (const t of TOOLS_UI.list) {
+    if (t.kind !== kind) { kind = t.kind; box.appendChild(h('div', 'tools-sec', KIND_LABEL[kind] || kind)); }
+    const card = h('div', 'mem-note tool-card');
+    const top = h('div', 'tool-top');
+    top.append(h('b', '', t.name), h('span', 'tool-by', t.by));
+    const lic = h('button', 'tool-lic', t.license); lic.title = 'Voir la page officielle et la licence'; lic.onclick = () => api.openUrl(t.page);
+    top.appendChild(lic);
+    card.append(top, h('div', 'tool-desc', t.desc));
+    const row = h('div', 'tool-row'), p = TOOLS_UI.prog[t.id];
+    if (t.installing || p) {
+      const pct = p && p.total ? Math.round(p.got / p.total * 100) : 0;
+      const bar = h('div', 'pf-bar'), fill = h('i'); fill.style.cssText = `width:${pct}%;background:var(--accent)`; bar.appendChild(fill);
+      const cancel = h('button', 'lib-btn ghost2', 'Annuler'); cancel.onclick = () => api.toolsCancel(t.id);
+      row.append(bar, h('small', '', p ? `${pct} % · ${(p.got / 1e9).toFixed(1)} / ${(p.total / 1e9).toFixed(1)} Go` : 'préparation…'), cancel);
+    } else if (t.installed) {
+      row.append(h('button', 'lib-btn done', '✓ Installé'), h('span', 'tool-by', 'Disponible pour l’IA dans les nouvelles conversations'));
+      const del = h('button', 'lib-btn ghost2', 'Supprimer');
+      del.onclick = async () => { if (!confirm(`Supprimer ${t.name} de cet ordinateur ?`)) return; await api.toolsRemove(t.id); loadTools(); };
+      row.appendChild(del);
+    } else {
+      const b = h('button', 'lib-btn', `Installer · ${t.sizeGB} Go`);
+      b.onclick = async () => {
+        TOOLS_UI.prog[t.id] = { got: 0, total: t.sizeGB * 1e9 }; renderTools();
+        const r = await api.toolsInstall(t.id);
+        delete TOOLS_UI.prog[t.id];
+        if (r.ok) toast(`${t.name} est installé : l’IA pourra générer des images dans les nouvelles conversations.`);
+        else toast(`Installation de ${t.name} : ${r.error}`, r.error !== 'annulé');
+        loadTools();
+      };
+      row.appendChild(b);
+    }
+    card.appendChild(row);
+    box.appendChild(card);
+  }
+}
+async function loadTools() { TOOLS_UI.list = await api.toolsList(); if (toolsOpen()) renderTools(); }
+if (api.onToolsProgress) api.onToolsProgress((p) => { TOOLS_UI.prog[p.id] = p; if (toolsOpen()) renderTools(); });
+async function openTools() {
+  TOOLS_UI.list = await api.toolsList();
+  delete toolsPanel.dataset.closing; toolsPanel.getAnimations().forEach(x => x.cancel());
+  toolsPanel.classList.remove('ia-closed'); toolsCatcher.classList.remove('hidden');
+  renderTools();
+  if (!reducedMotion()) {
+    toolsPanel.style.transformOrigin = originFrom(toolsPanel, toolsBtn);
+    toolsPanel.animate([{ transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }], { duration: 560, easing: APPLE_EASE });
+    toolsCatcher.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+  }
+}
+function closeTools() {
+  if (!toolsOpen()) return;
+  toolsPanel.dataset.closing = '1'; toolsCatcher.classList.add('hidden');
+  const done = () => { if (toolsPanel.dataset.closing) { toolsPanel.classList.add('ia-closed'); delete toolsPanel.dataset.closing; } };
+  if (reducedMotion()) { done(); return; }
+  toolsPanel.style.transformOrigin = originFrom(toolsPanel, toolsBtn);
+  const a = toolsPanel.animate([{ transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.7, 0.2)', fill: 'forwards' });
+  const fin = () => { done(); a.cancel(); };
+  a.onfinish = fin; setTimeout(fin, 400);
+}
+toolsBtn.onclick = openTools;
+toolsCatcher.onclick = closeTools;
+$('.tools-close', toolsPanel).onclick = closeTools;
+
+// ---------- Petites fenêtres : mise à jour, premier lancement ----------
+// showDialog() remplace le contenu d'une fenêtre unique (une seule à la fois) ; closeDialog() la ferme.
+let DLG = null;
+function closeDialog() { if (!DLG) return; DLG.catcher.remove(); DLG.box.remove(); DLG = null; }
+function showDialog({ title, text = [], extra = null, buttons = [], onClose = null }) {
+  if (!DLG) {
+    const catcher = h('div', 'dlg-catcher'), box = h('div', 'mini-dlg');
+    box.setAttribute('role', 'dialog');
+    document.body.append(catcher, box);
+    DLG = { catcher, box };
+    if (!reducedMotion()) box.animate([{ opacity: 0, transform: 'translate(-50%, -48%) scale(.96)' }, { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' }], { duration: 320, easing: APPLE_EASE });
+  }
+  DLG.onClose = onClose;
+  DLG.catcher.onclick = () => { if (DLG.onClose) DLG.onClose(); };
+  const { box } = DLG; box.innerHTML = '';
+  box.appendChild(h('h2', '', title));
+  for (const t of [].concat(text)) box.appendChild(h('p', '', t));
+  if (extra) { const e = h('div', 'dlg-extra'); e.appendChild(extra); box.appendChild(e); }
+  const row = h('div', 'dlg-btns');
+  for (const b of buttons) { const el = h('button', 'lib-btn' + (b.ghost ? ' ghost2' : ''), b.label); el.onclick = b.onClick; row.appendChild(el); }
+  box.appendChild(row);
+  const main = row.querySelector('.lib-btn:not(.ghost2)') || row.lastChild; if (main) main.focus();
+}
+
+// Premier lancement sur cet appareil : prévenir que le 1er chargement d'un modèle est long (auto-optimisation)
+function firstLaunchInfo() {
+  if (S.cfg.firstLoadInfoDone !== false) return;
+  const ok = () => { closeDialog(); S.cfg.firstLoadInfoDone = true; api.setConfig({ firstLoadInfoDone: true }); };
+  showDialog({ title: 'Bienvenue dans NyroxDebrid 👋',
+    text: ['Au premier chargement de chaque modèle d’IA, NyroxDebrid mesure les réglages les plus rapides pour votre ordinateur (cartes graphiques, mémoire, processeur).',
+      'Cela peut prendre quelques minutes, une seule fois par modèle : les chargements suivants sont beaucoup plus rapides.'],
+    buttons: [{ label: 'J’ai compris', onClick: ok }], onClose: ok });
+}
+
+// Vérifier les mises à jour : compare la version de l'app avec la dernière release GitHub
+const fmtMB = (b) => Math.round(b / 1048576).toLocaleString(cfgVal('uiLang') === 'fr' ? 'fr-FR' : 'en-US');
+async function checkUpdate() {
+  const close = { label: 'Fermer', ghost: true, onClick: closeDialog };
+  showDialog({ title: 'Mises à jour', text: 'Recherche d’une nouvelle version…', buttons: [], onClose: closeDialog });
+  const r = await api.updateCheck();
+  if (!DLG) return; // fermée entre-temps
+  if (!r.ok) return showDialog({ title: 'Mises à jour', text: `Impossible de vérifier les mises à jour : ${r.error}`, buttons: [close], onClose: closeDialog });
+  if (!r.newer) return showDialog({ title: 'Mises à jour', text: `NyroxDebrid est à jour (version ${r.current}).`, buttons: [close], onClose: closeDialog });
+  const link = h('button', 'dlg-link', 'Voir les nouveautés'); link.onclick = () => api.openUrl(r.page);
+  showDialog({ title: 'Mise à jour disponible',
+    text: [`Une nouvelle version est disponible : ${r.latest} (vous avez la version ${r.current}).`, `Taille du téléchargement : ${fmtMB(r.asset.size)} Mo.`],
+    extra: link, onClose: closeDialog,
+    buttons: [{ label: 'Plus tard', ghost: true, onClick: closeDialog }, { label: 'Mettre à jour', onClick: () => downloadUpdate(r) }] });
+}
+function downloadUpdate(r) {
+  const bar = h('div', 'pf-bar'), fill = h('i'), info = h('small', '', '0 %'), wrap = h('div');
+  fill.style.cssText = 'width:0%;background:var(--accent)'; bar.appendChild(fill); wrap.append(bar, info);
+  showDialog({ title: `Téléchargement de la version ${r.latest}`, text: 'L’installateur est téléchargé depuis la page officielle de NyroxDebrid sur GitHub.',
+    extra: wrap, buttons: [{ label: 'Annuler', ghost: true, onClick: () => api.updateCancel() }] });
+  const off = api.onUpdateProgress((p) => {
+    const pct = p.total ? Math.round(p.got / p.total * 100) : 0;
+    fill.style.width = pct + '%'; info.textContent = `${pct} % · ${fmtMB(p.got)} / ${fmtMB(p.total)} Mo`;
+  });
+  const close = { label: 'Fermer', onClick: closeDialog };
+  api.updateDownload().then((res) => {
+    if (typeof off === 'function') off();
+    if (!DLG) return;
+    if (res.ok) showDialog({ title: 'Téléchargement terminé', text: 'L’installateur est ouvert : suivez ses étapes pour terminer la mise à jour.', buttons: [close], onClose: closeDialog });
+    else if (res.error === 'annulé') closeDialog();
+    else showDialog({ title: 'Mises à jour', text: `Téléchargement impossible : ${res.error}`, buttons: [close], onClose: closeDialog });
+  });
+}
+$('#btn-update').onclick = checkUpdate;
+
 // Réglages partagés : chaque contrôle [data-cfg] est enregistré dans config.json ; un changement fait sur le PC
 // ou sur l'iPhone est appliqué partout (événement config:changed envoyé par main.js à toutes les interfaces)
 const CFG_DEFAULTS = { autoStart: false, closeToTray: true, accent: '', textSize: 14, reduceMotion: false,
@@ -2963,7 +3103,7 @@ function setupMobileSettings() {
         render(await api.mobileRemove(d.id, wipe));
         toast(`« ${d.name} » a été retiré${wipe ? ', avec ses données' : ''}.`);
       };
-      row.append(ico, txt, role, del);
+      row.append(ico, txt, ...(d.role === 'guest' ? [role] : []), del); // invités désactivés : seulement « Passer propriétaire »
       devlist.appendChild(row);
     }
   };
@@ -2974,15 +3114,38 @@ function setupMobileSettings() {
     forget.classList.toggle('hidden', !st.devices.length);
     devices.textContent = 'Leurs conversations restent enregistrées sur ce PC';
     sub.textContent = st.error ? `Impossible de démarrer : ${st.error}`
-      : st.running ? [st.urls.length ? `Même Wi-Fi : ${st.urls[0]}` : 'Aucun Wi-Fi détecté',
-          st.remote ? `Partout (Tailscale) : ${st.remote}` : 'Partout : installe Tailscale sur le PC et l’iPhone'].join(' · ')
-      : 'Utiliser NyroxDebrid depuis un téléphone connecté au même Wi-Fi';
+      : st.running ? `Connexion sécurisée (HTTPS) par Tailscale : ${st.remote}`
+      : 'Utiliser NyroxDebrid depuis ton iPhone, de façon sécurisée avec Tailscale';
   };
   const refresh = async () => render(await api.mobileStatus());
-  on.onchange = async () => { on.disabled = true; render(await api.mobileEnable(on.checked)); on.disabled = false; };
+  // Activation : on explique d'abord ce qu'il faut (compte Tailscale gratuit, HTTPS activé), puis on démarre
+  const enable = async () => {
+    on.disabled = true;
+    const st = await api.mobileEnable(true);
+    on.disabled = false; render(st);
+    if (st.running) return toast('Compagnon iPhone activé : connexion sécurisée par Tailscale.');
+    const e = st.tsError || {};
+    const links = { absent: ['Télécharger Tailscale', 'https://tailscale.com/download'], https: ['Ouvrir la console Tailscale (DNS)', 'https://login.tailscale.com/admin/dns'] }[e.code];
+    const extra = links ? (() => { const b = h('button', 'dlg-link', links[0]); b.onclick = () => api.openUrl(links[1]); return b; })() : null;
+    const how = { absent: 'Installe Tailscale sur ce PC, connecte-toi avec ton compte, puis réessaie.',
+      off: 'Ouvre Tailscale sur ce PC (icône près de l’horloge) et connecte-toi, puis réessaie.',
+      https: 'Dans la console Tailscale, page « DNS » : active « MagicDNS » puis « HTTPS Certificates », puis réessaie.' }[e.code] || '';
+    showDialog({ title: 'Compagnon iPhone', text: [e.message || 'Impossible de démarrer le compagnon iPhone.', how].filter(Boolean), extra,
+      buttons: [{ label: 'Fermer', ghost: true, onClick: closeDialog }, { label: 'Réessayer', onClick: () => { closeDialog(); enable(); } }], onClose: closeDialog });
+  };
+  on.onchange = async () => {
+    if (!on.checked) { on.disabled = true; render(await api.mobileEnable(false)); on.disabled = false; return; }
+    on.checked = false; // activé seulement après la fenêtre d'explication
+    const link = h('button', 'dlg-link', 'En savoir plus sur Tailscale'); link.onclick = () => api.openUrl('https://tailscale.com/download');
+    showDialog({ title: 'Compagnon iPhone : ce qu’il faut', extra: link, onClose: closeDialog,
+      text: ['Pour une connexion sécurisée (HTTPS, chiffrée de bout en bout), le compagnon iPhone passe par Tailscale, un réseau privé gratuit pour un usage personnel.',
+        'Il te faut : un compte Tailscale (gratuit), l’application Tailscale installée et connectée sur ce PC et sur l’iPhone avec le même compte, et « HTTPS Certificates » activé dans la console Tailscale (page DNS).',
+        'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC.'],
+      buttons: [{ label: 'Annuler', ghost: true, onClick: closeDialog }, { label: 'Activer', onClick: () => { closeDialog(); enable(); } }] });
+  };
   // Appairage : QR code + lien (contenant le code) + code à 6 chiffres ; « Partout » = adresse Tailscale (conseillée)
   const box = $('#st-mobile-pairbox');
-  let pairing = null, which = 'remote', role = 'guest';
+  let pairing = null, which = 'remote', role = 'owner'; // partage invité désactivé (audit de sécurité) ; adresse : Tailscale (HTTPS) seulement
   const ROLE_HELP = {
     guest: 'Invité : ses propres conversations, l’IA limitée à son dossier, aucun accès à tes fichiers, commandes ni réglages.',
     owner: 'Propriétaire : accès complet à ce PC, comme toi. À réserver à tes propres appareils.',
@@ -2991,7 +3154,7 @@ function setupMobileSettings() {
   $$('.pb-role button', box).forEach(b => b.onclick = () => { if (role === b.dataset.r) return; role = b.dataset.r; showRole(); pair.onclick(); });
   const showPairing = () => {
     if (!pairing) return;
-    if (!pairing.links[which]) which = pairing.links.remote ? 'remote' : 'lan';
+    which = 'remote';
     $$('.pb-seg button', box).forEach(b => { b.classList.toggle('on', b.dataset.k === which); b.disabled = !pairing.links[b.dataset.k]; });
     $('.pb-qr', box).src = pairing.qr[which] || '';
     $('.pb-code', box).textContent = `${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}`;
@@ -3146,6 +3309,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.ctrlKey && k === 's' && iaOpen()) { e.preventDefault(); saveIaMa(); }
   else if (e.key === 'Escape' && iaOpen()) { closeIaEditor(); }
   else if (e.key === 'Escape' && memOpen()) { if (MEM.editing) { MEM.editing = null; renderMem(); } else closeMem(); }
+  else if (e.key === 'Escape' && DLG) { if (DLG.onClose) DLG.onClose(); }
+  else if (e.key === 'Escape' && toolsOpen()) { closeTools(); }
   else if (e.key === 'Escape' && LB.open) { closeLightbox(); }
   else if (e.key === 'Escape' && settingsOpen()) { closeSettings(); }
   else if (e.key === 'Escape' && PF.tab) { closePerf(); }
@@ -3157,7 +3322,7 @@ document.addEventListener('drop', (e) => e.preventDefault());
 setInterval(() => { if (S.history.length) renderHistory(); }, 60000);
 
 // ---------- Premier lancement ----------
-// Installe tout seul ce qui manque (Ollama, IA intégrée) et l'explique à l'utilisateur :
+// Installe tout seul ce qui manque (moteur llama.cpp, IA intégrée) et l'explique à l'utilisateur :
 // Internet est requis cette fois-là seulement. L'écran peut passer en arrière-plan (un toast annonce la fin).
 const FR = { el: $('#firstrun'), bg: false };
 function openFirstRun(st) {
@@ -3173,7 +3338,7 @@ function openFirstRun(st) {
   el.classList.remove('hidden');
 }
 function updateFirstRun(p) {
-  const el = FR.el, order = ['ollama', 'model'];
+  const el = FR.el, order = ['engine', 'model'];
   const idx = order.indexOf(p.step);
   for (const li of $$('.fr-steps li', el)) {
     if (li.classList.contains('skip')) continue;
@@ -3191,7 +3356,7 @@ async function firstRun(force) {
   if (!st.todo && !force) return;
   openFirstRun(st);
   const el = FR.el;
-  // Les suppléments (Ollama, IA conseillée) ne sont pas dans le Setup : on les propose, l'utilisateur décide.
+  // Les suppléments (moteur llama.cpp, IA conseillée) ne sont pas dans le Setup : on les propose, l'utilisateur décide.
   if (!force) {
     $('.fr-label', el).textContent = 'Cliquez sur « Installer » pour commencer.';
     for (const c of ['.fr-go', '.fr-later']) $(c, el).classList.remove('hidden');
@@ -3230,6 +3395,7 @@ async function firstRun(force) {
 (async function init() {
   S.cfg = await api.getConfig();
   I18N.start(cfgVal('uiLang'));
+  firstLaunchInfo();
   setupSidebarResize();
   $('#about-version').textContent = `Version ${S.cfg.version}`;
   applyTheme(S.cfg.theme || 'default');

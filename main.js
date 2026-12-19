@@ -6,7 +6,7 @@ const {
 // Compagnon iPhone : enregistre les gestionnaires IPC pour les rendre accessibles au téléphone (à garder ici, avant tout ipcMain.*)
 const pont = require('./pont-mobile.js');
 const { Memoire, TYPES: MEM_TYPES, MAX_LEN: MEM_MAX_LEN } = require('./memoire.js');
-pont.capture(ipcMain);
+pont.capture(ipcMain, (e) => trustedSender(e));
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -233,6 +233,15 @@ if (process.argv.includes('--install-shortcuts')) {
   return;
 }
 
+// ---------- Origine des requêtes IPC ----------
+// Seule la page de l'application (src/index.html, en local) peut appeler le processus principal.
+let APP_PAGE = null;
+function trustedSender(e) {
+  const url = e && e.senderFrame && e.senderFrame.url;
+  if (!APP_PAGE) APP_PAGE = require('url').pathToFileURL(path.join(__dirname, 'src', 'index.html')).href.toLowerCase();
+  return !!url && url.toLowerCase().split(/[?#]/)[0] === APP_PAGE;
+}
+
 // ---------- Instance unique ----------
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
@@ -244,10 +253,11 @@ const DEFAULT_CONFIG = {
   localAtStartup: true, // Paramètres → « IA locale au démarrage » (activé par défaut)
   discordOn: false, // Paramètres → Plugins → « Discord Rich Presence » (désactivé par défaut, activable)
   uiLang: 'en', // Paramètres → « Language / Langue » : 'en' ou 'fr'
+  firstLoadInfoDone: false, // message du premier lancement (le 1er chargement d'un modèle est long : optimisation)
 };
 function loadConfig() {
   // installation existante sans ce réglage : elle était en français, elle le reste
-  try { return { ...DEFAULT_CONFIG, uiLang: 'fr', ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) }; }
+  try { return { ...DEFAULT_CONFIG, uiLang: 'fr', firstLoadInfoDone: true, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) }; }
   catch { return { ...DEFAULT_CONFIG }; }
 }
 let config = loadConfig();
@@ -276,7 +286,7 @@ function whereAll(name, PATH) {
   try { return execFileSync('where.exe', [name], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PATH } }).split(/\r?\n/).map(s => s.trim()).filter(Boolean); }
   catch { return []; }
 }
-// ---------- Installation du composant manquant (Ollama) ----------
+// ---------- Installation du composant manquant (moteur llama.cpp) ----------
 // Toujours depuis les sources officielles, et seulement quand l'utilisateur clique sur le bouton d'installation.
 let installing = null;
 function runHidden(cmd, args, timeout) {
@@ -284,16 +294,16 @@ function runHidden(cmd, args, timeout) {
     (e, so, se) => res({ ok: !e, out: `${so || ''}${se || ''}`.trim(), error: e && e.message })));
 }
 // Moteur des IA locales : llama.cpp (release officielle GitHub, CUDA pour NVIDIA, Vulkan sinon), dans LLAMA_DIR
-async function installOllamaImpl(onProgress = (p) => send('setup:progress', p)) {
+async function installEngineImpl(onProgress = (p) => send('setup:progress', p)) {
   try {
     engine.unload(); // le dossier du moteur est remplacé : aucun modèle ne doit tourner
-    await llamaInstall(USER_LLAMA, { nvidia: nvidiaGpuCount() > 0, onProgress: (p) => onProgress({ what: 'ollama', ...p }) }); // jamais dans le dossier de l'app (protégé)
+    await llamaInstall(USER_LLAMA, { nvidia: nvidiaGpuCount() > 0, onProgress: (p) => onProgress({ what: 'engine', ...p }) }); // jamais dans le dossier de l'app (protégé)
     return { ok: true };
   } catch (e) { return { ok: false, error: `Téléchargement du moteur llama.cpp impossible : ${e.message}` }; }
 }
 ipcMain.handle('setup:install', async (_e, what) => {
   if (installing) return { ok: false, error: 'Une installation est déjà en cours.' };
-  installing = what === 'ollama' ? installOllamaImpl() : null;
+  installing = what === 'engine' ? installEngineImpl() : null;
   if (!installing) return { ok: false, error: 'Composant inconnu.' };
   try { return await installing; } finally { installing = null; }
 });
@@ -303,15 +313,18 @@ function childEnv() {
   delete env.ELECTRON_RUN_AS_NODE;
   return env;
 }
-ipcMain.on('open-url', (_e, url) => { if (/^https:\/\/(www\.)?ollama\.com\//.test(url)) shell.openExternal(url); });
+// liens externes permis : pages officielles des modèles et outils (bibliothèque, licences des outils)
+ipcMain.on('open-url', (_e, url) => { if (/^https:\/\/((www\.)?ollama\.com|huggingface\.co|github\.com|tailscale\.com|login\.tailscale\.com)\//.test(url)) shell.openExternal(url); });
 
 // ---------- IA locale (moteur llama.cpp, voir llama.js) ----------
-// Même interface HTTP qu'Ollama sur le port propre à NyroxDebrid (11436, pour ne pas gêner un Ollama installé sur 11434) : le reste du code
-// (chat, vision, titres, auto-optimisation) parle au moteur comme avant. llama-server tourne derrière, sur OLLAMA_PORT + 2.
-const OLLAMA_PORT = TEST ? 11446 : 11436; // version de test : port à part, ne gêne pas l'application installée
-let OLLAMA_URL = `http://127.0.0.1:${OLLAMA_PORT}`; // mis à jour au démarrage du moteur (port de repli si 11436 est réservé)
+// Interface HTTP au format d'Ollama (simple et connue) sur le port propre à NyroxDebrid (11436) : le reste du code
+// (chat, vision, titres, auto-optimisation) parle au moteur comme avant. llama-server tourne derrière, sur ENGINE_PORT + 2.
+const ENGINE_PORT = TEST ? 11446 : 11436; // version de test : port à part, ne gêne pas l'application installée
+let ENGINE_URL = `http://127.0.0.1:${ENGINE_PORT}`; // mis à jour au démarrage du moteur (port de repli si 11436 est réservé)
 // en mode test seulement : NYROXDEBRID_TEST_MODELS permet de réutiliser des IA déjà téléchargées (pas de nouveau téléchargement)
 const MODELS_DIR = TEST && process.env.NYROXDEBRID_TEST_MODELS ? process.env.NYROXDEBRID_TEST_MODELS : PORTABLE || TEST ? path.join(DATA_ROOT, 'modeles') : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'NyroxDebrid', 'modeles');
+// Outils téléchargeables (bouton « Outils ») : à côté du dossier des modèles, jamais dans l'installateur
+const outils = require('./outils.js')({ dir: path.join(path.dirname(MODELS_DIR), 'outils') });
 // Plusieurs dossiers de modèles, tous lus par le moteur ; les nouveaux téléchargements vont dans le dossier choisi
 // dans « IA locale → Réglages ».
 const dlDir = () => config.downloadDir || MODELS_DIR;
@@ -358,7 +371,7 @@ const LLAMA_DIR = (() => {
 const createEngine = require('./llama.js'), llamaInstall = createEngine.install;
 let lastEngine = null; // dernières mesures du moteur (moniteur de performances)
 const engine = createEngine({
-  port: OLLAMA_PORT, llamaDir: LLAMA_DIR, modelDirs, downloadDir: dlDir,
+  port: ENGINE_PORT, llamaDir: LLAMA_DIR, modelDirs, downloadDir: dlDir,
   defaultCtx: () => serverCtx || LOCAL_CTX,
   margin: 512, // Mo laissés libres sur la carte graphique (une seule carte)
   marginDisplay: 1536, marginOther: 64, // plusieurs cartes : 1,5 Go sur celle de l'écran, la ou les autres remplies au maximum
@@ -388,7 +401,7 @@ function nvidiaGpuCount() {
 let serverCtx = null; // contexte voulu pour le prochain chargement (auto-optimisation)
 
 // ---------- Auto-optimisation des IA locales ----------
-// Ollama règle chaque modèle « à l'aveugle » (petit contexte, ou modèle qui déborde sur le processeur = lent).
+// Sans réglage, un moteur règle chaque modèle « à l'aveugle » (petit contexte, ou modèle qui déborde sur le processeur = lent).
 // NyroxDebrid calcule pour chaque modèle le plus grand contexte qui tient ENTIÈREMENT dans les cartes graphiques,
 // d'après l'architecture du modèle (taille de sa mémoire de contexte par token) et la mémoire vidéo réellement libre.
 // Après le chargement, la répartition réelle est vérifiée (/api/ps) : si le modèle déborde, le contexte est réduit.
@@ -408,7 +421,7 @@ function saveOptim() { fs.promises.writeFile(OPTIM_FILE, JSON.stringify(optimCac
 const showCache = new Map();
 async function showModel(model) {
   if (showCache.has(model)) return showCache.get(model);
-  const j = await (await fetch(OLLAMA_URL + '/api/show', { method: 'POST', body: JSON.stringify({ model }), signal: AbortSignal.timeout(8000) })).json();
+  const j = await (await fetch(ENGINE_URL + '/api/show', { method: 'POST', body: JSON.stringify({ model }), signal: AbortSignal.timeout(8000) })).json();
   if (!j.error) showCache.set(model, j);
   return j;
 }
@@ -449,10 +462,10 @@ const hwSignature = (gpus) => gpus.length ? 'vram-' + gpus.map(g => g[1]).join('
 const optimKey = (model, j, gpus) => `${model}@${(j.digest || j.modified_at || '').slice(0, 24)}@${hwSignature(gpus)}@ctx-${config.ctxMode || 'auto'}`;
 // Mémoire vidéo disponible pour les IA (Mo) : totale - utilisée par le reste de l'ordinateur - marge
 async function gpuBudgetMB(gpus) {
-  if (!gpus.length) return null; // pas de carte NVIDIA lisible : Ollama garde sa propre répartition
-  let ollamaMB = 0;
-  try { const ps = await (await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(2000) })).json(); for (const m of ps.models || []) ollamaMB += (m.size_vram || 0) / 1048576; } catch {}
-  const used = gpus.reduce((s, g) => s + g[0], 0) - ollamaMB, total = gpus.reduce((s, g) => s + g[1], 0);
+  if (!gpus.length) return null; // pas de carte NVIDIA lisible : le moteur garde sa propre répartition
+  let engineMB = 0;
+  try { const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(2000) })).json(); for (const m of ps.models || []) engineMB += (m.size_vram || 0) / 1048576; } catch {}
+  const used = gpus.reduce((s, g) => s + g[0], 0) - engineMB, total = gpus.reduce((s, g) => s + g[1], 0);
   // marge : ~400 Mo par carte (pilote) + 900 Mo de mémoire de calcul pour le modèle
   return Math.max(0, total - used - 400 * gpus.length - 900);
 }
@@ -469,7 +482,7 @@ async function optimizeModel(model, { force = false } = {}) {
   const info = j.model_info || {};
   const native = +info[`${info['general.architecture']}.context_length`] || 32768;
   let sizeMB = 0;
-  try { const t = await (await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(4000) })).json(); const m = (t.models || []).find(x => x.name === model); sizeMB = m ? m.size / 1048576 : 0; } catch {}
+  try { const t = await (await fetch(ENGINE_URL + '/api/tags', { signal: AbortSignal.timeout(4000) })).json(); const m = (t.models || []).find(x => x.name === model); sizeMB = m ? m.size / 1048576 : 0; } catch {}
   const perTok = kvBytesPerToken(info) / 1048576; // Mo par token
   const budget = await gpuBudgetMB(gpus);
   let plan;
@@ -499,7 +512,7 @@ async function optimizeModel(model, { force = false } = {}) {
 async function verifyFit(model, plan) {
   if (plan.fixed || plan.fit === 'partiel') return null; // plus gros que les cartes : llama.cpp met le reste en RAM, rien à réduire
   try {
-    const ps = await (await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(3000) })).json();
+    const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(3000) })).json();
     const m = (ps.models || []).find(x => x.name === model);
     if (!m || !m.size || m.size_vram >= m.size * 0.98) return null; // tient entièrement sur les cartes graphiques
     const smaller = CTX_STEPS.find(c => c < plan.ctx);
@@ -510,17 +523,16 @@ async function verifyFit(model, plan) {
     return { ...next, key };
   } catch { return null; }
 }
-const OLLAMA_STATE = path.join(app.getPath('userData'), 'ollama.json'); // ancien serveur Ollama (versions 1.x), arrêté au démarrage
-function findOllamaFresh() { return engine.installed() ? path.join(LLAMA_DIR, 'llama-server.exe') : null; }
-async function ollamaUp() {
-  try { const r = await fetch(OLLAMA_URL + '/api/version', { signal: AbortSignal.timeout(1500) }); return r.ok; } catch { return false; }
+function findEngine() { return engine.installed() ? path.join(LLAMA_DIR, 'llama-server.exe') : null; }
+async function engineUp() {
+  try { const r = await fetch(ENGINE_URL + '/api/version', { signal: AbortSignal.timeout(1500) }); return r.ok; } catch { return false; }
 }
 // ---------- Moniteur de performances : mesures envoyées par le moteur à la fin de chaque réponse (onEngine) ----------
-// Matériel : répartition du modèle (Ollama) + état des cartes graphiques (nvidia-smi)
+// Matériel : répartition du modèle (moteur) + état des cartes graphiques (nvidia-smi)
 ipcMain.handle('local:hw', async () => {
   const out = { engineLog: true, lastEngine };
   try {
-    const ps = await (await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(1500) })).json();
+    const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(1500) })).json();
     out.models = (ps.models || []).map(m => ({ name: m.name, size: m.size, vram: m.size_vram, ctx: m.context_length, expires: m.expires_at }));
   } catch { out.models = null; }
   try {
@@ -532,28 +544,24 @@ ipcMain.handle('local:hw', async () => {
   return out;
 });
 
-function readOllamaState() { try { return JSON.parse(fs.readFileSync(OLLAMA_STATE, 'utf8')); } catch { return null; } }
-function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
-function killTree(pid) { try { execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} }
 let ensuring = null;
 // Une seule vérification/relance à la fois (les demandes suivantes attendent la précédente)
-function ensureOllama(ctx = null) {
-  const run = () => ensureOllamaImpl(ctx).then(checkOllamaVersion);
+function ensureEngine(ctx = null) {
+  const run = () => ensureEngineImpl(ctx);
   const p = ensuring ? ensuring.catch(() => {}).then(run) : run();
   const w = p.finally(() => { if (ensuring === w) ensuring = null; });
   ensuring = w;
   return w;
 }
-async function checkOllamaVersion(st) { return st; } // moteur fourni par NyroxDebrid : toujours compatible
 // ctx : contexte voulu pour le modèle qui va être utilisé (null = garder le dernier)
-async function ensureOllamaImpl(ctx) {
-  if (!engine.installed()) return { ok: false, missing: 'ollama', error: "Le moteur des IA locales (llama.cpp) n'est pas installé sur cet ordinateur." };
-  try { OLLAMA_URL = `http://127.0.0.1:${await engine.start()}`; }
+async function ensureEngineImpl(ctx) {
+  if (!engine.installed()) return { ok: false, missing: 'engine', error: "Le moteur des IA locales (llama.cpp) n'est pas installé sur cet ordinateur." };
+  try { ENGINE_URL = `http://127.0.0.1:${await engine.start()}`; }
   catch (e) { return { ok: false, error: `Le moteur des IA locales n'a pas pu démarrer : ${e.message}` }; }
   if (ctx) serverCtx = ctx;
   return { ok: true, tuned: true };
 }
-function stopOllama() { engine.stop(); }
+function stopEngine() { engine.stop(); }
 
 // ---------- Bibliothèque de modèles (catalogue ollama.com) ----------
 const decodeHtml = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
@@ -600,7 +608,7 @@ ipcMain.handle('library:search', async (_e, q) => {
   } catch (e) { return { ok: false, error: e.message, items: [] }; }
 });
 ipcMain.handle('library:tags', (_e, name) => getTags(name));
-// Catégorie « Abliterated » : modèles GGUF de Hugging Face sans refus (abliterated / uncensored), installables par Ollama (hf.co/…)
+// Catégorie « Abliterated » : modèles GGUF de Hugging Face sans refus (abliterated / uncensored), installables par NyroxDebrid (hf.co/…)
 const UNCENSORED = /abliterat|uncensor/i;
 async function hfJson(url) {
   const r = await netFetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 NyroxDebrid' } });
@@ -686,14 +694,14 @@ ipcMain.handle('library:pull', async (_e, model) => {
   try { const plan = await optimizeModel(model, { force: true }); return { ok: true, ctx: plan.ctx, fit: plan.fit, fixed: !!plan.fixed }; }
   catch { return r; }
 });
-// Téléchargement d'un modèle dans Ollama, progression transmise à onProgress({ model, status, completed, total })
+// Téléchargement d'un modèle par le moteur, progression transmise à onProgress({ model, status, completed, total })
 async function pullModel(model, onProgress) {
-  const st = await ensureOllama();
+  const st = await ensureEngine();
   if (!st.ok) return st;
   if (pulls.has(model)) return { ok: false, error: 'Installation déjà en cours.' };
   const ctrl = new AbortController(); pulls.set(model, ctrl);
   try {
-    const r = await fetch(OLLAMA_URL + '/api/pull', { method: 'POST', body: JSON.stringify({ model, stream: true }), signal: ctrl.signal });
+    const r = await fetch(ENGINE_URL + '/api/pull', { method: 'POST', body: JSON.stringify({ model, stream: true }), signal: ctrl.signal });
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '', last = 0, error = null;
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
@@ -713,14 +721,14 @@ async function pullModel(model, onProgress) {
 
 // ---------- IA intégrée + premier lancement ----------
 // IA intégrée : petite, voit les images, sait utiliser les outils, parle français.
-// Au premier lancement, NyroxDebrid installe tout seul ce qui manque (Ollama, l'IA intégrée),
+// Au premier lancement, NyroxDebrid installe tout seul ce qui manque (moteur llama.cpp, l'IA intégrée),
 // depuis les sources officielles, avec une progression affichée. Internet n'est nécessaire qu'à ce moment-là.
 // Versions « abliterated » (refus retirés) publiées par huihui_ai, modèles Qwen : vision, outils, réflexion
 const BUILTIN_MODEL = 'hf.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF:Q4_K_M';
 async function installedModels() {
-  try { return ((await (await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(5000) })).json()).models || []).map(m => m.name); } catch { return []; }
+  try { return ((await (await fetch(ENGINE_URL + '/api/tags', { signal: AbortSignal.timeout(5000) })).json()).models || []).map(m => m.name); } catch { return []; }
 }
-// noms comparés sans tenir compte des majuscules (huihui_ai/Qwen3.8-… peut être listé en minuscules par Ollama)
+// noms comparés sans tenir compte des majuscules (huihui_ai/Qwen3.8-… peut être listé en minuscules)
 const sameModel = (a, b) => { a = String(a).toLowerCase(); b = String(b).toLowerCase(); return a === b || a === b + ':latest' || a + ':latest' === b; };
 // ---------- Matériel de l'ordinateur et IA conseillée ----------
 // NyroxDebrid choisit l'IA la plus capable qui reste RAPIDE sur cet ordinateur : elle doit tenir entièrement
@@ -755,7 +763,7 @@ async function detectHardware() {
     }
   } catch {}
   try { const st = await fs.promises.statfs(path.parse(dlDir()).root); hw.freeGB = Math.floor(st.bavail * st.bsize / 1073741824); } catch {}
-  // mémoire graphique utilisable par Ollama : cartes NVIDIA (toutes ensemble), sinon carte AMD dédiée ; Intel = partagée, non comptée
+  // mémoire graphique utilisable par le moteur : cartes NVIDIA (toutes ensemble), sinon carte AMD dédiée ; Intel = partagée, non comptée
   const nv = hw.gpus.filter(g => g.vendor === 'nvidia'), amd = hw.gpus.filter(g => g.vendor === 'amd' && g.vramGB >= 4);
   hw.usableVramGB = Math.round((nv.length ? nv : amd).reduce((s, g) => s + g.vramGB, 0) * 10) / 10;
   return (hwCache = hw);
@@ -782,29 +790,29 @@ ipcMain.handle('hw:recommend', async () => {
   const hw = await detectHardware();
   const rec = recommendModel(hw);
   let installed = false;
-  if ((await ensureOllama()).ok) installed = (await installedModels()).some(n => sameModel(n, rec.model));
+  if ((await ensureEngine()).ok) installed = (await installedModels()).some(n => sameModel(n, rec.model));
   return { hw, rec, installed };
 });
 
 // Ce qui reste à installer (sans rien télécharger)
 ipcMain.handle('firstrun:status', async () => {
-  const need = { ollama: !findOllamaFresh(), model: false };
+  const need = { engine: !findEngine(), model: false };
   const rec = recommendModel(await detectHardware());
   // l'IA conseillée n'est installée d'office qu'au premier lancement (l'utilisateur peut la supprimer ensuite)
-  if (!need.ollama && !config.firstRunDone) { const st = await ensureOllama(); need.model = st.ok && !(await installedModels()).some(n => sameModel(n, rec.model)); }
-  return { ...need, done: !!config.firstRunDone, builtin: rec.model, rec, todo: need.ollama || need.model };
+  if (!need.engine && !config.firstRunDone) { const st = await ensureEngine(); need.model = st.ok && !(await installedModels()).some(n => sameModel(n, rec.model)); }
+  return { ...need, done: !!config.firstRunDone, builtin: rec.model, rec, todo: need.engine || need.model };
 });
 let firstRunning = null;
 ipcMain.handle('firstrun:run', () => firstRunning || (firstRunning = firstRunImpl().finally(() => { firstRunning = null; })));
 async function firstRunImpl() {
   const prog = (step, label, pct) => send('firstrun:progress', { step, label, pct });
   const errors = [];
-  if (!findOllamaFresh()) {
-    prog('ollama', 'Téléchargement de llama.cpp (le moteur des IA locales)…', 0);
-    const r = await installOllamaImpl((p) => prog('ollama', p.installing ? 'Installation de llama.cpp… (moins d’une minute)' : 'Téléchargement de llama.cpp (le moteur des IA locales)…', p.total && !p.installing ? p.got / p.total : null));
+  if (!findEngine()) {
+    prog('engine', 'Téléchargement de llama.cpp (le moteur des IA locales)…', 0);
+    const r = await installEngineImpl((p) => prog('engine', p.installing ? 'Installation de llama.cpp… (moins d’une minute)' : 'Téléchargement de llama.cpp (le moteur des IA locales)…', p.total && !p.installing ? p.got / p.total : null));
     if (!r.ok) { errors.push(r.error); return { ok: false, errors }; }
   }
-  const st = await ensureOllama();
+  const st = await ensureEngine();
   if (!st.ok) { errors.push(st.error); return { ok: false, errors }; }
   // IA conseillée pour ce PC (repli sur l'IA intégrée si son téléchargement échoue)
   const rec = recommendModel(await detectHardware());
@@ -830,7 +838,7 @@ async function firstRunImpl() {
 const visionCache = new Map();
 async function hasVision(model) {
   if (visionCache.has(model)) return visionCache.get(model);
-  // seule une vraie réponse d'Ollama est retenue : une erreur passagère (modèle encore en téléchargement,
+  // seule une vraie réponse du moteur est retenue : une erreur passagère (modèle encore en téléchargement,
   // moteur en démarrage) ne doit pas faire croire pour toute la session que l'IA ne voit pas les images
   try {
     const j = await showModel(model);
@@ -842,7 +850,7 @@ async function hasVision(model) {
   } catch {}
   return false;
 }
-ipcMain.handle('vision:has', async (_e, model) => { const st = await ensureOllama(); return st.ok ? hasVision(model) : false; });
+ipcMain.handle('vision:has', async (_e, model) => { const st = await ensureEngine(); return st.ok ? hasVision(model) : false; });
 // IA qui décrit les images : l'IA intégrée en priorité, sinon la première IA installée qui voit les images
 async function visionReader() {
   const names = await installedModels();
@@ -852,7 +860,7 @@ async function visionReader() {
   return null;
 }
 ipcMain.handle('vision:describe', async (_e, images, question) => {
-  const st = await ensureOllama();
+  const st = await ensureEngine();
   if (!st.ok) return { ok: false, error: st.error };
   const reader = await visionReader();
   if (!reader) return { ok: false, error: `aucune IA installée ne sait lire les images (installez ${BUILTIN_MODEL})` };
@@ -872,42 +880,42 @@ ipcMain.handle('file:read', async (_e, file, maxChars) => {
 });
 ipcMain.handle('library:cancel', (_e, model) => { const c = pulls.get(model); if (c) c.abort(); return !!c; });
 
-// Libère les cartes graphiques quand NyroxDebrid est fermé/masqué : arrêt de notre serveur Ollama,
-// ou simple déchargement des modèles si Ollama a été ouvert par l'utilisateur.
+// Libère les cartes graphiques quand NyroxDebrid est fermé/masqué : arrêt du moteur des IA
+// (llama.cpp) et des modèles chargés.
 ipcMain.handle('local:release', async () => {
   if (engine.unload()) return { stopped: true };
-  if (!(await ollamaUp())) return { idle: true };
+  if (!(await engineUp())) return { idle: true };
   try {
-    const ps = await (await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(3000) })).json();
+    const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(3000) })).json();
     for (const m of ps.models || []) {
-      await fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(10000) });
+      await fetch(ENGINE_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(10000) });
     }
     return { unloaded: (ps.models || []).length };
   } catch (e) { return { error: e.message }; }
 });
 
 // Précharge le modèle en mémoire dès qu'il est choisi (le chargement se fait pendant que l'on écrit)
-// Démarre Ollama avec les réglages optimisés pour ce modèle (relance le serveur si le contexte change)
+// Démarre le moteur avec les réglages optimisés pour ce modèle (relance le serveur si le contexte change)
 async function prepareLocal(model) {
-  let st = await ensureOllama();
+  let st = await ensureEngine();
   if (!st.ok) return { st };
   // déjà chargé (par une autre session) : on le réutilise avec son contexte, sans relancer le serveur
   const live = await loadedModel(model);
   if (live && live.ctx) return { st, plan: { ctx: live.ctx, fit: live.fit } };
   let plan;
   try { plan = await optimizeModel(model); } catch { plan = { ctx: LOCAL_CTX, fit: 'inconnu' }; }
-  if (!plan.fixed && !st.external) st = await ensureOllama(plan.ctx);
+  if (!plan.fixed) st = await ensureEngine(plan.ctx);
   return { st, plan };
 }
 async function warmModel(model) {
-  const r = await fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model, prompt: '', keep_alive: '30m', options: { num_ctx: serverCtx || LOCAL_CTX } }), signal: AbortSignal.timeout(900000) });
+  const r = await fetch(ENGINE_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model, prompt: '', keep_alive: '30m', options: { num_ctx: serverCtx || LOCAL_CTX } }), signal: AbortSignal.timeout(900000) });
   const j = await r.json().catch(() => ({}));
   if (j.error) throw new Error(j.error);
 }
-// Modèle déjà chargé dans notre Ollama ? (toutes les sessions partagent le même) → { ctx } ou null
+// Modèle déjà chargé dans le moteur ? (toutes les sessions partagent le même) → { ctx } ou null
 async function loadedModel(model) {
   try {
-    const ps = await (await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(1500) })).json();
+    const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(1500) })).json();
     const m = (ps.models || []).find(x => x.name === model || x.model === model);
     return m ? { ctx: m.context_length || null, fit: m.size && m.size_vram >= m.size * 0.98 ? 'gpu' : 'partiel' } : null;
   } catch { return null; }
@@ -923,7 +931,7 @@ async function warmLocal(model) {
   const live = await loadedModel(model);
   if (live) {
     // garde le modèle en mémoire sans le recharger (même contexte que celui chargé)
-    fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '30m', ...(live.ctx ? { options: { num_ctx: live.ctx } } : {}) }), signal: AbortSignal.timeout(10000) }).catch(() => {});
+    fetch(ENGINE_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: '30m', ...(live.ctx ? { options: { num_ctx: live.ctx } } : {}) }), signal: AbortSignal.timeout(10000) }).catch(() => {});
     return { ok: true, seconds: 0, reused: true, ctx: live.ctx, fit: live.fit };
   }
   let { st, plan } = await prepareLocal(model);
@@ -932,15 +940,15 @@ async function warmLocal(model) {
     const t = Date.now();
     await warmModel(model);
     // vérification de la répartition réelle : si le modèle déborde des cartes graphiques, contexte réduit (2 essais max)
-    for (let i = 0; i < 2 && !st.external; i++) {
+    for (let i = 0; i < 2; i++) {
       const next = await verifyFit(model, plan);
       if (!next) break;
       plan = next;
-      st = await ensureOllama(plan.ctx);
+      st = await ensureEngine(plan.ctx);
       if (!st.ok) return st;
       await warmModel(model);
     }
-    return { ok: true, seconds: Math.round((Date.now() - t) / 100) / 10, tuned: st.tuned, external: st.external, ctx: plan.ctx, fit: plan.fit, fixed: !!plan.fixed };
+    return { ok: true, seconds: Math.round((Date.now() - t) / 100) / 10, tuned: st.tuned, ctx: plan.ctx, fit: plan.fit, fixed: !!plan.fixed };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 // Contexte d'un modèle local : celui de son Modelfile (PARAMETER num_ctx) s'il en a un, sinon celui calculé
@@ -979,10 +987,10 @@ function noteLocalUse(model) {
 }
 ipcMain.handle('local:last', async () => (await readLocalJournal()).derniere);
 ipcMain.handle('local:list', async () => {
-  const st = await ensureOllama();
+  const st = await ensureEngine();
   if (!st.ok) return { ok: false, missing: st.missing, error: st.error, models: [] };
   try {
-    const r = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(5000) });
+    const r = await fetch(ENGINE_URL + '/api/tags', { signal: AbortSignal.timeout(5000) });
     const j = await r.json();
     const models = (j.models || []).map(m => ({ name: m.name, size: m.size, digest: m.digest, params: m.details && m.details.parameter_size, quant: m.details && m.details.quantization_level, dir: m.dir, format: m.source }));
     return { ok: true, engine: 'llama.cpp', models };
@@ -1207,7 +1215,7 @@ function createWindow() {
     titleBarOverlay: { color: THEME_BG[config.theme] || THEME_BG.default, symbolColor: '#a9a6b4', height: 42 },
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: false,
+      contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, // preload limité à l'API exposée
       backgroundThrottling: false, // réaffichage instantané et fluide depuis la zone de notification
     },
   });
@@ -1279,6 +1287,67 @@ function createTray() {
   tray.on('click', toggleWindow);
 }
 
+// ---------- Mises à jour (bouton « Vérifier les mises à jour ») ----------
+// Seulement quand l'utilisateur clique : compare la version de l'app avec la dernière release publiée sur GitHub,
+// télécharge l'installateur s'il l'accepte (empreinte SHA-256 vérifiée quand GitHub la fournit), puis l'ouvre.
+const UPDATE_REPO = 'Genteliss2/NyroxDebrid';
+const verParts = (v) => String(v || '').replace(/^v/i, '').split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+const newerThan = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+let updateJob = null; // AbortController du téléchargement en cours
+ipcMain.handle('update:check', async () => {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { 'User-Agent': 'NyroxDebrid', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`github.com a répondu ${r.status}`);
+    const rel = await r.json();
+    const asset = (rel.assets || []).find(a => /^NyroxDebrid-Setup-.*\.exe$/i.test(a.name));
+    const current = app.getVersion(), latest = String(rel.tag_name || '').replace(/^v/i, '');
+    return { ok: true, current, latest, newer: !!asset && newerThan(latest, current), page: rel.html_url,
+      asset: asset && { name: asset.name, size: asset.size, url: asset.browser_download_url, digest: asset.digest || null } };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+ipcMain.handle('update:download', async () => {
+  if (updateJob) return { ok: false, error: 'téléchargement déjà en cours' };
+  const ac = new AbortController(); updateJob = ac;
+  try {
+    const info = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, { headers: { 'User-Agent': 'NyroxDebrid' }, signal: AbortSignal.timeout(15000) }).then(r => r.json());
+    const a = (info.assets || []).find(x => /^NyroxDebrid-Setup-.*\.exe$/i.test(x.name));
+    if (!a || !/^https:\/\/github\.com\//.test(a.browser_download_url)) throw new Error('installateur introuvable sur GitHub');
+    const dest = path.join(os.tmpdir(), a.name), part = dest + '.part';
+    const r = await fetch(a.browser_download_url, { headers: { 'User-Agent': 'NyroxDebrid' }, redirect: 'follow', signal: ac.signal });
+    if (!r.ok) throw new Error(`github.com a répondu ${r.status}`);
+    const hash = require('crypto').createHash('sha256'), out = fs.createWriteStream(part);
+    let got = 0, last = 0;
+    try {
+      for await (const chunk of r.body) {
+        hash.update(chunk); got += chunk.length;
+        if (!out.write(chunk)) await new Promise(res => out.once('drain', res));
+        if (Date.now() - last > 300) { last = Date.now(); send('update:progress', { got, total: a.size }); }
+      }
+    } finally { await new Promise(res => out.end(res)); }
+    if (a.size && got !== a.size) throw new Error('téléchargement incomplet');
+    if (a.digest && /^sha256:/i.test(a.digest) && hash.digest('hex') !== a.digest.slice(7).toLowerCase()) {
+      await fs.promises.rm(part, { force: true });
+      throw new Error('fichier modifié ou abîmé (empreinte SHA-256 différente) : il a été supprimé');
+    }
+    await fs.promises.rm(dest, { force: true }); await fs.promises.rename(part, dest);
+    send('update:progress', { got, total: a.size, done: true });
+    const err = await shell.openPath(dest); // l'utilisateur fait la suite dans l'installateur
+    if (err) throw new Error(err);
+    return { ok: true, file: dest };
+  } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'annulé' : e.message }; }
+  finally { updateJob = null; }
+});
+ipcMain.handle('update:cancel', () => { if (updateJob) updateJob.abort(); return true; });
+
+// ---------- Outils téléchargeables ----------
+ipcMain.handle('tools:list', () => outils.list());
+ipcMain.handle('tools:install', async (_e, id) => {
+  try { await outils.install(id, (p) => send('tools:progress', p)); return { ok: true }; }
+  catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'annulé' : e.message }; }
+});
+ipcMain.handle('tools:cancel', (_e, id) => { outils.cancel(id); return true; });
+ipcMain.handle('tools:remove', (_e, id) => { outils.remove(id); return true; });
+
 function send(channel, ...args) {
   if (pont.route(channel, args)) return; // événement d'un onglet du téléphone
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
@@ -1339,11 +1408,12 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
   let m;
   try {
     m = new Moteur({
-      cwd, model: local, permissionMode, resume, ephemeral, ollamaUrl: OLLAMA_URL, ctx: plan.ctx, root: ROOT,
+      cwd, model: local, permissionMode, resume, ephemeral, engineUrl: ENGINE_URL, ctx: plan.ctx, root: ROOT,
       storeDir: projectDir(cwd, dev), allowDirs: guest ? [] : [path.dirname(IA_MA_PATH)], memoire: guest ? null : memoire,
       systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)) + deviceContext(_e), sandbox,
       fichiers, canSee: hasVision, thinkLevel: () => config.thinkLevel || 'normal',
-      describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, ollamaUrl: OLLAMA_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
+      genererImage: !guest && outils.imageTool() ? (a) => outils.generate(a) : null, // outil proposé seulement s'il est installé
+      describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
     });
   } catch (e) { return { ok: false, error: e.message }; }
   chats.set(tabId, m);
@@ -1451,7 +1521,13 @@ function setSessionTitle(id, title) {
   if (title) t[id] = title; else delete t[id];
   fs.promises.writeFile(TITLES_FILE, JSON.stringify(t, null, 2)).catch(() => {});
 }
-const TITLE_PROMPT = (text) => [
+const TITLE_PROMPT = (text) => config.uiLang !== 'fr' ? [
+  'Give a short title (2 to 6 words, in English unless the request is written in another language) that sums up the subject of the request below, to name a conversation.',
+  'Reply with the title only, no quotes, no "Title:" and no final punctuation.',
+  'All topics are allowed, including adult ones (NSFW). The title must never be racist, homophobic, hateful,',
+  'discriminatory or immoral: if needed, describe the subject neutrally (e.g. "Request for an offensive joke").',
+  '', 'Request:', String(text).slice(0, 2000),
+].join('\n') : [
   'Donne un titre court (2 à 6 mots, dans la langue de la demande) qui résume le sujet de la demande ci-dessous, pour nommer une conversation.',
   'Réponds uniquement par le titre, sans guillemets, sans « Titre : » et sans ponctuation finale.',
   'Tous les sujets sont permis, y compris adultes (NSFW). Le titre ne doit jamais être raciste, homophobe, haineux,',
@@ -1460,16 +1536,16 @@ const TITLE_PROMPT = (text) => [
 ].join('\n');
 function cleanTitle(t) {
   t = String(t || '').replace(/<think>[\s\S]*?<\/think>/gi, '');
-  t = (t.split('\n').map(s => s.trim()).filter(Boolean)[0] || '').replace(/^titre\s*:\s*/i, '');
+  t = (t.split('\n').map(s => s.trim()).filter(Boolean)[0] || '').replace(/^(titre|title)\s*:\s*/i, '');
   t = t.replace(/^[\s"'«»*`#]+|[\s"'«»*`.!:;]+$/g, '').trim();
   // réponse qui parle de la consigne au lieu de donner un titre : refusée (la session garde son nom actuel)
-  if (/\btitre\b|consigne|je ne peux|i can.?t/i.test(t)) return '';
+  if (/\btitre\b|\btitle\b|consigne|je ne peux|i can.?t/i.test(t)) return '';
   return t.length > 60 ? t.slice(0, 57).trim() + '…' : t;
 }
 async function makeTitle(text, local) {
   // IA locale (déjà chargée) : réponse courte, sans réflexion
   local = local || (await readLocalJournal()).derniere || defaultModel();
-  const r = await fetch(OLLAMA_URL + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(300000), body: JSON.stringify({
+  const r = await fetch(ENGINE_URL + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(300000), body: JSON.stringify({
     model: local, messages: [{ role: 'user', content: TITLE_PROMPT(text) }], think: false, stream: false, keep_alive: '30m', options: { num_predict: 40, temperature: 0.4 },
   }) });
   const j = await r.json();
@@ -1724,7 +1800,7 @@ ipcMain.on('flash', () => { if (win && !win.isFocused()) win.flashFrame(true); }
 // un bouton propose de la relancer. Rien n'est relancé sans que l'utilisateur clique.
 // lancement.json (dossier du profil) note l'heure du lancement et l'empreinte des fichiers chargés :
 // il permet de vérifier qu'une mise à jour est bien active.
-const WATCHED = ['main.js', 'preload.js', 'moteur.js', 'fichiers.js', 'memoire.js', 'web.js', 'mcp-sessions.js', 'pont-mobile.js', 'pont-client.js', 'package.json',
+const WATCHED = ['main.js', 'preload.js', 'moteur.js', 'outils.js', 'fichiers.js', 'memoire.js', 'web.js', 'mcp-sessions.js', 'pont-mobile.js', 'pont-client.js', 'package.json',
   'src/app.js', 'src/i18n.js', 'src/index.html', 'src/styles.css', 'src/mobile.css', 'assets/IA-defaut.ma', 'assets/IA-defaut-en.ma'].map(f => path.join(__dirname, f)).filter(f => fs.existsSync(f));
 const filesStamp = () => WATCHED.map(f => { try { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); } catch { return '-'; } }).join('|');
 const BOOT_STAMP = filesStamp();
@@ -1809,7 +1885,6 @@ ipcMain.on('discord:activity', (_e, model) => {
 
 app.whenReady().then(() => {
   drpConnect();
-  { const st = readOllamaState(); if (st && st.pid && pidAlive(st.pid)) killTree(st.pid); try { fs.unlinkSync(OLLAMA_STATE); } catch {} }
   try { fs.mkdirSync(SESSIONS_DIR, { recursive: true }); } catch {}
   // fichiers essentiels (aussi créés par le Setup) : recréés s'ils ont disparu, jamais remplacés
   // - IA.ma avec les consignes de base (aussi s'il est vide) ; - journal des IA locales vide
@@ -1860,6 +1935,6 @@ app.on('will-quit', () => {
   for (const id of [...ptys.keys()]) killPty(id);
   sweepSessions();
   for (const [cwd, sid] of ephemeralSessions) destroyEphemeral(cwd, sid);
-  stopOllama();
+  stopEngine();
 });
 app.on('window-all-closed', () => { /* reste dans la zone de notification */ });

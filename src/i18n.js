@@ -5,6 +5,68 @@
 // shortcut: traduction par observation du DOM (pas de clés), passer à des clés t('id') si l'interface grossit beaucoup.
 (function (root) {
   const EN = {
+    // Ajouts repérés sur les captures (panneau Performance, bibliothèque, bouton de l'IA…)
+    '1er mot': 'First word', 'Détail': 'Details', 'Délai avant le 1er mot': 'Time to first word', '{} mesuré{}': '{} measured',
+    'Moteur': 'Engine', 'Matériel': 'Hardware', '{} % cartes graphiques': '{}% GPUs', '{} % processeur': '{}% CPU', 'calcul {} %': 'compute {}%',
+    '{} Go': '{} GB', '{} / {} Go': '{} / {} GB', '{} Mo': '{} MB', '{} Mo/s': '{} MB/s', '{} Go/s': '{} GB/s',
+    'terminé': 'done', 'écriture': 'writing', 'lecture': 'reading', 'outils': 'tools', 'réflexion': 'thinking', 'embeddings': 'embeddings',
+    'IA locale': 'Local AI', 'IA locale · {}': 'Local AI · {}', '(avec son dossier)': '(with its folder)',
+    'L’IA demande avant chaque action': 'The AI asks before every action', 'L’IA travaille…': 'The AI is working…',
+    'annulé': 'cancelled', 'réessayer': 'retry', 'connecté': 'connected', ', avec ses données': ', with their data',
+    '(l’IA a été arrêtée pendant le déplacement, elle se recharge au prochain message)': '(the AI was stopped during the move, it reloads on the next message)',
+    'Mise à jour ·': 'Update ·', 'L’IA demande l’autorisation : {}': 'The AI is asking for permission: {}', 'commande refusée': 'command denied',
+    'souvenirs rappelés': 'memories recalled', '{} souvenirs rappelés': '{} memories recalled',
+    'Fais le point sur notre conversation pour ta mémoire. Relis-la et repère : (1) les erreurs que tu as faites et qui ont été corrigées, (2) mes préférences durables, (3) les infos durables sur un projet ou un programme. Avant de proposer, vérifie avec memoire_chercher que ce n\'est pas déjà retenu (si une note existe, complète-la avec remplace). Propose ensuite chaque idée avec memoire_noter, une note courte par idée. S\'il n\'y a rien de durable à retenir, dis-le simplement, sans rien inventer.':
+      'Review our conversation for your memory. Read it again and spot: (1) the mistakes you made that were corrected, (2) my lasting preferences, (3) lasting information about a project or a program. Before suggesting anything, check with memoire_chercher that it isn\'t already remembered (if a note exists, complete it with remplace). Then suggest each idea with memoire_noter, one short note per idea. If there is nothing lasting to remember, just say so, without making anything up.',
+    // Compagnon iPhone par Tailscale (HTTPS)
+    'Connexion sécurisée (HTTPS) par Tailscale : {}': 'Secure connection (HTTPS) through Tailscale: {}',
+    'Utiliser NyroxDebrid depuis ton iPhone, de façon sécurisée avec Tailscale': 'Use NyroxDebrid from your iPhone, securely through Tailscale',
+    'Compagnon iPhone activé : connexion sécurisée par Tailscale.': 'iPhone companion enabled: secure connection through Tailscale.',
+    'Télécharger Tailscale': 'Download Tailscale', 'Ouvrir la console Tailscale (DNS)': 'Open the Tailscale console (DNS)', 'En savoir plus sur Tailscale': 'Learn more about Tailscale',
+    'Installe Tailscale sur ce PC, connecte-toi avec ton compte, puis réessaie.': 'Install Tailscale on this PC, sign in with your account, then try again.',
+    'Ouvre Tailscale sur ce PC (icône près de l’horloge) et connecte-toi, puis réessaie.': 'Open Tailscale on this PC (icon near the clock) and sign in, then try again.',
+    'Dans la console Tailscale, page « DNS » : active « MagicDNS » puis « HTTPS Certificates », puis réessaie.': 'In the Tailscale console, “DNS” page: enable “MagicDNS” then “HTTPS Certificates”, then try again.',
+    'Impossible de démarrer le compagnon iPhone.': 'Could not start the iPhone companion.', 'Compagnon iPhone : ce qu’il faut': 'iPhone companion: what you need', 'Activer': 'Enable', 'Réessayer': 'Retry',
+    'Pour une connexion sécurisée (HTTPS, chiffrée de bout en bout), le compagnon iPhone passe par Tailscale, un réseau privé gratuit pour un usage personnel.':
+      'For a secure connection (HTTPS, end-to-end encrypted), the iPhone companion goes through Tailscale, a private network that is free for personal use.',
+    'Il te faut : un compte Tailscale (gratuit), l’application Tailscale installée et connectée sur ce PC et sur l’iPhone avec le même compte, et « HTTPS Certificates » activé dans la console Tailscale (page DNS).':
+      'You need: a Tailscale account (free), the Tailscale app installed and signed in on this PC and on the iPhone with the same account, and “HTTPS Certificates” enabled in the Tailscale console (DNS page).',
+    'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC.': 'Your conversations never pass through Tailscale unencrypted: they travel encrypted from your iPhone to your PC.',
+    'Tailscale n’est pas installé sur ce PC.': 'Tailscale is not installed on this PC.', 'Tailscale n’est pas connecté sur ce PC.': 'Tailscale is not connected on this PC.',
+    'Les certificats HTTPS ne sont pas activés sur ton réseau Tailscale.': 'HTTPS certificates are not enabled on your Tailscale network.',
+    'Tailscale n’a pas pu publier NyroxDebrid : {}': 'Tailscale could not publish NyroxDebrid: {}', 'Tailscale (HTTPS)': 'Tailscale (HTTPS)',
+    "Tailscale est connecté sur l'iPhone et sur le PC.": 'Tailscale is connected on the iPhone and on the PC.',
+    // Sécurité
+    'Commande masquée ou relancée dans un autre interpréteur (encodée, assemblée, Invoke-Expression…) : NyroxDebrid ne peut pas vérifier ce qu’elle fait réellement, ton accord est donc demandé à chaque fois, même en mode « Sans restriction ».':
+      'Masked command or command relaunched in another shell (encoded, assembled, Invoke-Expression…): NyroxDebrid cannot check what it really does, so your approval is required every time, even in “Unrestricted” mode.',
+    'Le partage invité est désactivé sur ce PC.': 'Guest sharing is disabled on this PC.', 'origine refusée': 'origin refused',
+    // Mises à jour et premier lancement
+    'Vérifier les mises à jour': 'Check for updates', 'Mises à jour': 'Updates', 'Recherche d’une nouvelle version…': 'Looking for a new version…',
+    'Impossible de vérifier les mises à jour : {}': 'Could not check for updates: {}', 'NyroxDebrid est à jour (version {}).': 'NyroxDebrid is up to date (version {}).',
+    'Mise à jour disponible': 'Update available', 'Voir les nouveautés': 'See what’s new', 'Mettre à jour': 'Update',
+    'Une nouvelle version est disponible : {} (vous avez la version {}).': 'A new version is available: {} (you have version {}).',
+    'Taille du téléchargement : {} Mo.': 'Download size: {} MB.', 'Téléchargement de la version {}': 'Downloading version {}',
+    'L’installateur est téléchargé depuis la page officielle de NyroxDebrid sur GitHub.': 'The installer is downloaded from NyroxDebrid’s official GitHub page.',
+    '{} % · {} / {} Mo': '{}% · {} / {} MB', 'Téléchargement terminé': 'Download complete',
+    'L’installateur est ouvert : suivez ses étapes pour terminer la mise à jour.': 'The installer is open: follow its steps to finish the update.',
+    'Téléchargement impossible : {}': 'Download failed: {}', 'installateur introuvable sur GitHub': 'installer not found on GitHub',
+    'téléchargement incomplet': 'incomplete download', 'fichier modifié ou abîmé (empreinte SHA-256 différente) : il a été supprimé': 'file modified or damaged (SHA-256 checksum mismatch): it was deleted',
+    'Bienvenue dans NyroxDebrid 👋': 'Welcome to NyroxDebrid 👋', 'J’ai compris': 'Got it',
+    'Au premier chargement de chaque modèle d’IA, NyroxDebrid mesure les réglages les plus rapides pour votre ordinateur (cartes graphiques, mémoire, processeur).':
+      'The first time each AI model loads, NyroxDebrid measures the fastest settings for your computer (graphics cards, memory, processor).',
+    'Cela peut prendre quelques minutes, une seule fois par modèle : les chargements suivants sont beaucoup plus rapides.':
+      'This can take a few minutes, only once per model: the following loads are much faster.',
+    // Outils téléchargeables
+    'Outils gratuits à télécharger (génération d\'images…)': 'Free tools to download (image generation…)', 'Outils gratuits à télécharger depuis leur source officielle': 'Free tools to download from their official source',
+    'Téléchargés seulement si tu le demandes, jamais inclus dans l’installateur. Chaque outil garde sa propre licence.': 'Downloaded only when you ask, never included in the installer. Each tool keeps its own license.',
+    'Génération d’images': 'Image generation', 'Voir la page officielle et la licence': 'See the official page and license', '✓ Installé': '✓ Installed',
+    'Disponible pour l’IA dans les nouvelles conversations': 'Available to the AI in new conversations', 'Installer · {} Go': 'Install · {} GB',
+    'Supprimer {} de cet ordinateur ?': 'Delete {} from this computer?', '{} est installé : l’IA pourra générer des images dans les nouvelles conversations.': '{} is installed: the AI can generate images in new conversations.',
+    '{} % · {} / {} Go': '{}% · {} / {} GB',
+    'Génération d’images de grande qualité, en 4 étapes seulement. Conseillé : 8 Go de mémoire vidéo ou plus.': 'High-quality image generation in just 4 steps. Recommended: 8 GB of video memory or more.',
+    'Le modèle d’image libre le plus connu, polyvalent (photo, illustration…). Conseillé : 8 Go de mémoire vidéo ou plus.': 'The best-known open image model, versatile (photo, illustration…). Recommended: 8 GB of video memory or more.',
+    "aucun outil d'image installé (bouton « Outils »)": 'no image tool installed (“Tools” button)', 'aucune version de stable-diffusion.cpp adaptée trouvée sur GitHub': 'no suitable stable-diffusion.cpp version found on GitHub',
+    'outil inconnu': 'unknown tool',
     // Temps, états
     'il y a {} min': '{} min ago', 'il y a {} h': '{} h ago', 'hier': 'yesterday', 'IA': 'AI', 'Version {}': 'Version {}',
     "à l'instant": 'just now', 'à l’instant': 'just now', 'Prêt': 'Ready', 'Terminé.': 'Done.', 'Interrompu': 'Interrupted',
@@ -178,7 +240,6 @@
     '{} — session éphémère : rien n’est enregistré, la conversation repart de zéro.': '{} — ephemeral session: nothing is saved, the conversation starts from scratch.',
     '{} — la conversation continue.': '{} — the conversation continues.', 'IA locale : chargement de {} en mémoire…': 'Local AI: loading {} into memory…',
     '{} est déjà chargé : réutilisé tel quel.': '{} is already loaded: reused as is.', '{} est prêt{}{}.': '{} is ready{}{}.',
-    'Ollama était déjà ouvert avec ses propres réglages : fermez-le pour profiter des réglages optimisés de NyroxDebrid.': 'Ollama was already running with its own settings: close it to benefit from NyroxDebrid’s optimized settings.',
     'Ouvrez le menu « IA » pour installer le moteur llama.cpp.': 'Open the “AI” menu to install the llama.cpp engine.', 'Impossible de lancer l’IA : {}{}': 'Could not start the AI: {}{}',
     'Préparation de NyroxDebrid en cours (installation de l’IA intégrée) : votre message partira dès qu’elle sera terminée…': 'NyroxDebrid is getting ready (installing the built-in AI): your message will be sent as soon as it is done…',
     'Choisir une IA installée sur cet ordinateur': 'Choose an AI installed on this computer', 'Go': 'GB', 'Mo': 'MB', 'Ko': 'KB',
@@ -328,7 +389,7 @@
   for (const [raw, en] of Object.entries(EN)) {
     const fr = norm(raw);
     // fragment (commence par « , », « · » ou « ( ») : remplacé aussi à l'intérieur d'une phrase
-    if (/^[,(·]/.test(fr)) frags.push([new RegExp(fr.split('{}').map(p => esc(p).replace(/[{}]/g, '\\$&')).join('(.+?)'), 'g'), en.trim()]);
+    if (/^[,(·]/.test(fr)) frags.push([new RegExp(fr.split('{}').map(p => esc(p).replace(/[{}]/g, '\\$&')).join('([\\s\\S]*?)'), 'g'), en.trim()]);
     if (!fr.includes('{}')) { exact.set(fr, en); continue; }
     const parts = fr.split('{}');
     const re = new RegExp('^' + parts.map((p, i) => esc(p).replace(/[{}]/g, '\\$&') + (i < parts.length - 1 ? (i === parts.length - 2 && parts[i + 1] === '' ? '([\\s\\S]*)' : '([\\s\\S]*?)') : '')).join('') + '$');
@@ -339,12 +400,13 @@
     let k = 0;
     return en.replace(/\{(\d*)\}/g, (_, n) => { const v = n ? m[Number(n)] : m[++k]; if (n) k = Number(n); return v === undefined ? '' : inline(tr(v)); });
   }
-  function inline(s) { for (const [re, en] of frags) s = s.replace(re, (...m) => en.replace(/\{\}/g, () => m[1])); return s; }
+  function inline(s) { for (const [re, en] of frags) s = s.replace(re, (...m) => { let k = 0; return en.replace(/\{\}/g, () => m[++k] || ''); }); return s; }
   function tr(s) {
     if (typeof s !== 'string' || !s.trim()) return s;
     const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0], core = norm(s);
     let out = exact.get(core);
     if (out === undefined) for (const [re, en] of patterns) { const m = core.match(re); if (m) { out = fill(en, m); break; } }
+    if (out === undefined) { const t = inline(core); if (t !== core) out = t; } // fragment seul dans une phrase (ex. « 6.2 s · 1 étape »)
     return out === undefined ? s : lead + out.trim() + trail;
   }
 

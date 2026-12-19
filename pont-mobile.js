@@ -43,15 +43,19 @@ const clients = new Map(); // id -> { res, queue, seq, tabs:Set, seen }
 let opts = null, server = null, pairing = null, sweepTimer = null;
 
 // À appeler juste après require('electron'), avant toute déclaration de gestionnaire
-function capture(ipcMain) {
+// trusted(e) : vérifie que la requête vient bien de la page de l'application (les appels du téléphone, eux, sont
+// authentifiés par sa clé et passent par handlers/listeners directement)
+function capture(ipcMain, trusted = () => true) {
   const h = ipcMain.handle.bind(ipcMain), o = ipcMain.on.bind(ipcMain);
-  ipcMain.handle = (ch, fn) => { handlers.set(ch, fn); return h(ch, fn); };
-  ipcMain.on = (ch, fn) => { listeners.set(ch, fn); return o(ch, fn); };
+  ipcMain.handle = (ch, fn) => { handlers.set(ch, fn); return h(ch, (e, ...a) => trusted(e) ? fn(e, ...a) : Promise.reject(new Error('origine refusée'))); };
+  ipcMain.on = (ch, fn) => { listeners.set(ch, fn); return o(ch, (e, ...a) => { if (trusted(e)) fn(e, ...a); }); };
 }
 
 const hash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
 const mobileCfg = () => opts.getConfig() || {};
-const authorized = (k) => !!k && (mobileCfg().devices || []).some(d => d.hash === hash(k));
+// shortcut: partage invité désactivé (audit de sécurité) : appareils invités refusés partout ; à réactiver après passage en HTTPS et revue
+const GUESTS_ENABLED = false;
+const authorized = (k) => !!k && (mobileCfg().devices || []).some(d => d.hash === hash(k) && (GUESTS_ENABLED || roleOf(d) !== 'guest'));
 // identifiant de l'appareil (ses conversations sont rangées à part sur le PC) ; anciens appareils : tiré de l'empreinte
 const devId = (d) => d.id || d.hash.slice(0, 12);
 const findByKey = (k) => (k && (mobileCfg().devices || []).find(x => x.hash === hash(k))) || null;
@@ -64,7 +68,7 @@ const pcId = () => mobileCfg().pcId || '';
 const pcName = () => os.hostname();
 const COOKIE = () => `nyrox_${pcId()}`;
 function cookieKey(req) {
-  const m = String(req.headers.cookie || '').split(/;s*/).find(c => c.startsWith(COOKIE() + '='));
+  const m = String(req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(COOKIE() + '='));
   return m ? decodeURIComponent(m.slice(COOKIE().length + 1)) : '';
 }
 
@@ -99,6 +103,26 @@ function init(o) {
   opts = o;
   if (!pcId()) opts.setConfig({ ...mobileCfg(), pcId: crypto.randomBytes(6).toString('base64url').replace(/[-_]/g, 'x').toLowerCase() });
 }
+// ---------- Accès sécurisé par Tailscale (HTTPS) ----------
+// Le serveur n'écoute que sur ce PC (127.0.0.1) ; « tailscale serve » le publie en HTTPS sur le réseau privé Tailscale
+// de l'utilisateur, avec un vrai certificat (https://<pc>.<réseau>.ts.net) : chiffré de bout en bout, sans alerte sur l'iPhone.
+// Erreurs connues (code) : absent (Tailscale non installé), off (déconnecté), https (certificats HTTPS non activés), serve.
+const { execFile } = require('child_process');
+const TS_EXE = () => [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe')].find(f => fs.existsSync(f)) || 'tailscale';
+const ts = (args) => new Promise((res) => execFile(TS_EXE(), args, { windowsHide: true, timeout: 20000 }, (e, so, se) => res({ ok: !e, out: `${so || ''}${se || ''}`, missing: !!(e && e.code === 'ENOENT') })));
+let tsUrl = null, tsError = null;
+async function tailscaleUp() {
+  const st = await ts(['status', '--json']);
+  if (st.missing) throw Object.assign(new Error('Tailscale n’est pas installé sur ce PC.'), { code: 'absent' });
+  let j = {}; try { j = JSON.parse(st.out); } catch {}
+  if (j.BackendState !== 'Running') throw Object.assign(new Error('Tailscale n’est pas connecté sur ce PC.'), { code: 'off' });
+  const dns = String((j.Self && j.Self.DNSName) || '').replace(/\.$/, '');
+  if (!dns || !(j.CertDomains || []).length) throw Object.assign(new Error('Les certificats HTTPS ne sont pas activés sur ton réseau Tailscale.'), { code: 'https' });
+  const r = await ts(['serve', '--bg', '--https=443', `http://127.0.0.1:${PORT}`]);
+  if (!r.ok) throw Object.assign(new Error('Tailscale n’a pas pu publier NyroxDebrid : ' + r.out.trim().split(/\r?\n/).slice(-2).join(' ')), { code: 'serve' });
+  return `https://${dns}`;
+}
+const tailscaleDown = () => ts(['serve', '--https=443', 'off']);
 function start(o) {
   if (o) opts = o;
   if (server) return Promise.resolve(status());
@@ -107,7 +131,10 @@ function start(o) {
       if (!res.headersSent) json(res, 500, { ok: false, error: e.message });
     }));
     server.on('error', (e) => { console.error('pont-mobile', e.message); server = null; resolve({ ...status(), error: e.message }); });
-    server.listen(PORT, process.env.NYROXDEBRID_PONT_HOST || '0.0.0.0', () => resolve(status()));
+    server.listen(PORT, '127.0.0.1', async () => {
+      try { tsUrl = await tailscaleUp(); tsError = null; resolve(status()); }
+      catch (e) { tsError = { code: e.code || 'serve', message: e.message }; stop(); resolve(status()); }
+    });
     sweepTimer = setInterval(sweep, 60 * 1000);
   });
 }
@@ -115,6 +142,7 @@ function stop() {
   if (sweepTimer) clearInterval(sweepTimer), sweepTimer = null;
   for (const id of [...clients.keys()]) dropClient(id);
   if (server) { try { server.close(); server.closeAllConnections(); } catch {} server = null; }
+  if (tsUrl) { tailscaleDown(); tsUrl = null; } // retire la publication HTTPS (seulement la nôtre, port 443)
   pairing = null;
 }
 function sweep() {
@@ -132,23 +160,8 @@ function dropClient(id) {
   }
 }
 
-// Adresses IPv4 du PC sur le réseau local (cartes virtuelles en dernier)
-function addresses() {
-  const out = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    for (const a of list || []) {
-      if (a.family !== 'IPv4' || a.internal || a.address.startsWith('169.254.')) continue;
-      const virtual = /virtual|vethernet|vbox|vmware|hyper-v|docker|wsl|loopback|tailscale|zerotier/i.test(name);
-      out.push({ name, address: a.address, virtual });
-    }
-  }
-  return out.sort((a, b) => a.virtual - b.virtual).map(a => `http://${a.address}:${PORT}`);
-}
-// Tailscale (réseau privé, accès hors de chez soi) : adresses 100.64.0.0/10
-const isTailscale = (u) => { const m = u.match(/\/\/100\.(\d+)\./); return !!m && +m[1] >= 64 && +m[1] <= 127; };
 function status() {
-  const all = server ? addresses() : [];
-  return { running: !!server, port: PORT, urls: all.filter(u => !isTailscale(u)), remote: all.find(isTailscale) || null,
+  return { running: !!server && !!tsUrl, port: PORT, remote: server ? tsUrl : null, tsError,
     devices: (mobileCfg().devices || []).map(d => ({ id: devId(d), name: d.name, role: roleOf(d), date: d.date,
       last: lastSeen.get(devId(d)) || d.last || null, online: [...clients.values()].some(c => c.res && c.dev === devId(d)) })),
     connected: [...clients.values()].filter(c => c.res).length };
@@ -158,7 +171,7 @@ function newCode(role = 'guest') {
   pairing = { code: String(crypto.randomInt(0, 1e6)).padStart(6, '0'), until: Date.now() + 5 * 60 * 1000, tries: 0, role: role === 'owner' ? 'owner' : 'guest' };
   const st = status();
   const link = (base) => base ? `${base}/src/index.html?pc=${pcId()}&code=${pairing.code}` : null;
-  const links = { lan: link(st.urls[0]), remote: link(st.remote) };
+  const links = { remote: link(st.remote) };
   const qr = {};
   for (const [k, v] of Object.entries(links)) if (v) qr[k] = qrDataUrl(v);
   return { code: pairing.code, until: pairing.until, links, qr, pcName: pcName(), role: pairing.role };
@@ -173,6 +186,7 @@ function removeDevice(id) {
   for (const [cid, c] of [...clients]) if (c.dev === id) dropClient(cid);
 }
 function setRole(id, role) {
+  if (role === 'guest' && !GUESTS_ENABLED) return;
   const m = mobileCfg();
   opts.setConfig({ ...m, devices: (m.devices || []).map(d => devId(d) === id ? { ...d, role: role === 'guest' ? 'guest' : 'owner' } : d) });
   for (const [cid, c] of [...clients]) if (c.dev === id) dropClient(cid); // reconnexion avec ses nouveaux droits
@@ -208,7 +222,11 @@ const ownsTabs = (cid, ch, args) => {
   return !(ch in needs) || (typeof needs[ch] === 'string' && needs[ch].startsWith(`m${cid}:`));
 };
 
+// Le serveur n'écoute que sur 127.0.0.1 (tailscale serve relaie) : défense supplémentaire, toute autre adresse est refusée
+const LOCAL_ADDR = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^(::1$|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:)/i;
+const isLocal = (a) => LOCAL_ADDR.test(String(a || '').replace(/^::ffff:/i, ''));
 async function handle(req, res) {
+  if (!isLocal(req.socket.remoteAddress)) { res.writeHead(403); return res.end(); }
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
 
@@ -237,6 +255,7 @@ async function handle(req, res) {
       return json(res, 403, { ok: false, error: pairing ? 'Code incorrect.' : 'Code expiré : affiche un nouveau code sur le PC.' });
     }
     const role = pairing.role || 'guest';
+    if (role === 'guest' && !GUESTS_ENABLED) { pairing = null; return json(res, 403, { ok: false, error: 'Le partage invité est désactivé sur ce PC.' }); }
     pairing = null;
     const key = crypto.randomBytes(32).toString('base64url');
     const name = String(body.name || 'iPhone').slice(0, 40);
@@ -291,12 +310,14 @@ async function handle(req, res) {
   return json(res, 404, { ok: false });
 }
 
+// authentifié par le cookie HttpOnly (posé à l'appairage et à chaque vérification) : la clé n'apparaît jamais dans l'adresse
 function events(req, res, url) {
-  if (!authorized(url.searchParams.get('k'))) return json(res, 401, { ok: false });
+  const ck = cookieKey(req);
+  if (!authorized(ck)) return json(res, 401, { ok: false });
   const cid = String(url.searchParams.get('c') || '');
   if (!/^[a-z0-9]{6,16}$/.test(cid)) return json(res, 400, { ok: false });
   let c = clients.get(cid);
-  const dk = findByKey(url.searchParams.get('k'));
+  const dk = findByKey(ck);
   if (!c) clients.set(cid, c = { res: null, queue: [], seq: 0, tabs: new Set(), seen: Date.now(), dev: devId(dk), guest: roleOf(dk) === 'guest' });
   if (c.res) try { c.res.end(); } catch {}
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -351,7 +372,7 @@ function serveDownload(res, token) {
   fs.createReadStream(d.file).on('error', () => res.end()).pipe(res);
 }
 function setKeyCookie(res, key) {
-  res.setHeader('Set-Cookie', `${COOKIE()}=${encodeURIComponent(key)}; Max-Age=34560000; Path=/; HttpOnly; SameSite=Strict`);
+  res.setHeader('Set-Cookie', `${COOKIE()}=${encodeURIComponent(key)}; Max-Age=34560000; Path=/; HttpOnly; Secure; SameSite=Strict`);
 }
 // Web app (écran d'accueil de l'iPhone) : nom, icône, plein écran, ouverture sur ce PC
 function manifest(res) {

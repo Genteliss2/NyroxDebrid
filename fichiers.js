@@ -307,12 +307,12 @@ async function lireFichier(file, { pages, feuille, maxChars = 60000 } = {}) {
 }
 
 // ---------- Description d'image par une IA locale qui voit (pour les IA qui ne voient pas) ----------
-const OLLAMA_URL = 'http://127.0.0.1:11436'; // moteur propre à NyroxDebrid
-async function decrireImage(b64, { reader, question, timeout = 300000, ollamaUrl = OLLAMA_URL } = {}) {
+const ENGINE_URL = 'http://127.0.0.1:11436'; // moteur propre à NyroxDebrid
+async function decrireImage(b64, { reader, question, timeout = 300000, engineUrl = ENGINE_URL } = {}) {
   const prompt = 'Décris cette image dans la langue du message de l’utilisateur ci-dessous (en anglais s’il n’y en a pas), de façon précise et complète, pour quelqu’un qui ne peut pas la voir : ' +
     'ce qu’elle montre, les éléments importants et leur disposition, les couleurs, et recopie mot pour mot tout texte visible ' +
     '(code, messages d’erreur, chiffres, tableaux…).' + (question ? `\nL’utilisateur l’accompagne de ce message (à prendre en compte pour savoir quoi détailler) : « ${String(question).slice(0, 500)} »` : '');
-  const r = await fetch(ollamaUrl + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(timeout), body: JSON.stringify({
+  const r = await fetch(engineUrl + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(timeout), body: JSON.stringify({
     model: reader, stream: false, think: false, keep_alive: '2m', options: { num_ctx: 8192, temperature: 0.2 },
     messages: [{ role: 'user', content: prompt, images: [b64] }],
   }) });
