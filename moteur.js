@@ -353,6 +353,7 @@ class Moteur extends EventEmitter {
     this.items = [];          // conversation au format de l'interface (comme le fichier enregistré)
     this.queue = [];          // messages de l'utilisateur en attente
     this.pending = new Map(); // demandes d'autorisation en attente
+    this.asking = new Map(); // les mêmes, telles qu'envoyées : remontrées à un écran qui rejoint la session
     this.always = new Set();  // outils autorisés pour toute la session
     this.busy = false;
     this.closed = false;
@@ -395,6 +396,13 @@ class Moteur extends EventEmitter {
     try { await fsp.appendFile(this.file, line, 'utf8'); } catch {}
   }
 
+  // image montrée dans la conversation (image générée, capture) : gardée dans le fichier de la session pour la relecture,
+  // mais jamais ajoutée à ce que lit l'IA (this.items)
+  async saveImage(entry) {
+    if (!this.file) return;
+    try { await fsp.appendFile(this.file, JSON.stringify({ ...entry, type: 'image_shown', sessionId: this.sessionId, timestamp: new Date().toISOString(), uuid: uid() }) + '\n', 'utf8'); } catch {}
+  }
+
   // ---------- Messages venant de l'interface ----------
   write(obj) {
     if (this.closed) return false;
@@ -402,7 +410,7 @@ class Moteur extends EventEmitter {
     else if (obj.type === 'control_response') {
       const r = obj.response || {};
       const p = this.pending.get(r.request_id);
-      if (p) { this.pending.delete(r.request_id); p(r.response || {}); }
+      if (p) { this.pending.delete(r.request_id); this.asking.delete(r.request_id); p(r.response || {}); }
     } else if (obj.type === 'control_request') this.control(obj.request_id, obj.request || {});
     return true;
   }
@@ -419,7 +427,7 @@ class Moteur extends EventEmitter {
   abort() {
     if (this.ctrl) this.ctrl.abort();
     for (const [id, p] of this.pending) { this.emitEv({ type: 'control_cancel_request', request_id: id }); p({ behavior: 'deny', message: 'interrompu' }); }
-    this.pending.clear();
+    this.pending.clear(); this.asking.clear();
   }
   stop() { this.abort(); this.closed = true; this.emit('exit', 0); }
 
@@ -610,13 +618,13 @@ class Moteur extends EventEmitter {
     const request_id = 'perm-' + uid();
     return new Promise((resolve) => {
       this.pending.set(request_id, resolve);
-      this.emitEv({ type: 'control_request', request_id, request: {
+      this.emitEv(this.asking.set(request_id, { type: 'control_request', request_id, request: {
         subtype: 'can_use_tool', tool_name: name, input,
         description: name === 'PowerShell' ? input.description : undefined,
         decision_reason: sensitive ? '🛡 ' + (typeof sensitive === 'string' ? sensitive : SENSITIVE) : memory ? MEM_REASON : undefined,
         // dossier sensible ou mémoire : jamais de « Toujours autoriser », chaque action est approuvée une par une
         permission_suggestions: sensitive || memory ? [] : EDITS.has(name) ? [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] : [{ type: 'addRules', rules: [{ toolName: name }], behavior: 'allow', destination: 'session' }],
-      } });
+      } }).get(request_id));
     });
   }
   async runTool(tc) {
@@ -752,6 +760,7 @@ class Moteur extends EventEmitter {
         const r = await this.o.captureEcran(i);
         if (r.liste) return r.liste;
         this.emitEv({ type: 'system', subtype: 'image_generated', tool_use_id: toolId, mime: r.mime, data: r.data, label: r.label });
+        await this.saveImage({ tool_use_id: toolId, mime: r.mime, data: r.data, label: r.label });
         let text = `Capture d'écran : ${r.label} (${r.width}×${r.height} pixels), affichée à l'utilisateur dans la conversation.`;
         if (await this.o.canSee(this.model)) return [{ type: 'text', text }, { type: 'image', source: { type: 'base64', media_type: r.mime, data: r.data } }];
         try { text += '\n\n[Description de la capture] ' + await this.o.describeImage(r.data); }
@@ -770,8 +779,9 @@ class Moteur extends EventEmitter {
         try {
           const data = (await fs.promises.readFile(sortie)).toString('base64');
           this.emitEv({ type: 'system', subtype: 'image_generated', tool_use_id: toolId, mime: 'image/png', data });
+          await this.saveImage({ tool_use_id: toolId, mime: 'image/png', data });
         } finally { fs.promises.rm(sortie, { force: true }).catch(() => {}); }
-        return `Image générée avec ${r.tool} et affichée à l'utilisateur dans la conversation. Elle n'est pas enregistrée sur l'ordinateur : il peut le faire lui-même avec le bouton « Enregistrer » sous l'image.`;
+        return `Image générée avec ${r.tool} et affichée à l'utilisateur dans la conversation. Elle n'est pas enregistrée dans ses dossiers : il peut la télécharger où il veut avec le bouton de téléchargement de l'image.`;
       }
     }
     throw new Error(`Outil inconnu : ${name}`);

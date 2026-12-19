@@ -2,6 +2,15 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.1] — 2026-12-19
+### Changed
+- Generated images and screenshots are kept in the session (in the app's own files) and shown again when the session
+  is reopened; a small download button saves them wherever you choose.
+- Live PC/iPhone sync, now complete: changing the AI, the permission mode or answering a permission on one screen
+  applies to every screen showing the session; a screen joining a session gets its AI, its commands and any pending
+  permission request; a session started on one screen is followed live by the others that show it.
+- Check for updates: a clear message when the installed version is newer than the latest published release.
+
 ## [2.5.0] — 2026-12-19
 ### Added
 - **Live sync between the PC and the iPhone companion**: a session open on several screens shares one AI engine, so

@@ -41,6 +41,7 @@ function toast(msg, isErr) {
 
 const ICONS = {
   dot: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/></svg>',
+  dl: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
   chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>',
   term: '<svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -1531,6 +1532,7 @@ async function startChatImpl(tab) {
   }
   tab.alive = true; tab.started = true;
   tab.localCtx = r.localCtx || null; // contexte réel du modèle local choisi
+  if (r.shared && r.local && r.local !== tab.local) { tab.local = r.local; applyLocalUI(tab, r.local); } // session déjà ouverte sur un autre écran : même IA
   updateStatus();
   return true;
 }
@@ -1970,7 +1972,7 @@ function genShow(tab, m) {
   const img = new Image(); img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
   img.onload = () => {
     box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; box.innerHTML = '';
-    const save = h('a', 'lib-btn ghost2 gen-save', 'Enregistrer'); save.href = url; save.download = `${m.label ? 'capture' : 'image'}-${Date.now()}.${/jpe?g/.test(m.mime) ? 'jpg' : 'png'}`;
+    const save = h('a', 'gen-save'); save.appendChild(svg('dl')); save.title = 'Télécharger'; save.setAttribute('aria-label', 'Télécharger'); save.href = url; save.download = `${m.label ? 'capture' : 'image'}-${Date.now()}.${/jpe?g/.test(m.mime) ? 'jpg' : 'png'}`; // Windows demande où l'enregistrer
     box.append(img, save); box.classList.add('shown');
     scrollBottom(tab);
   };
@@ -2185,12 +2187,29 @@ function onEvent(tab, m) {
       break;
     }
     case 'mirror_user': { // message envoyé depuis un autre écran (PC ou iPhone) ouvert sur la même session
-      const c = (m.message && m.message.content) || [];
-      const txt = c.filter(b => b.type === 'text' && !/^\[(Document joint|Image|.*— tu ne la vois pas)/.test(b.text)).map(b => b.text).join('\n\n');
-      addUserMsg(tab, txt, c.filter(b => b.type === 'image').map(b => `data:${b.source.media_type};base64,${b.source.data}`));
-      tab.hasMessages = true; tab.queued++; tab.turnStart = Date.now(); showTyping(tab);
+      const c = typeof (m.message && m.message.content) === 'string' ? [{ type: 'text', text: m.message.content }] : (m.message && m.message.content) || [];
+      const txt = c.filter(b => b.type === 'text' && realPrompt(b.text) && !/^\[(Document joint|Image|.*— tu ne la vois pas)/.test(b.text)).map(b => b.text).join('\n\n');
+      const imgs = c.filter(b => b.type === 'image').map(b => `data:${b.source.media_type};base64,${b.source.data}`);
+      if (!c.some(b => b.type === 'text' && realPrompt(b.text)) && !imgs.length) break; // vérification de démarrage, résumé : rien à montrer
+      if (txt.trim() !== '/compact') addUserMsg(tab, txt, imgs);
+      if ((!tab.hasMessages || tab.titlePending) && txt) { setTabTitle(tab, txt.replace(/\s+/g, ' ').slice(0, 40)); tab.titlePending = false; }
+      tab.hasMessages = true; tab.queued++; tab.turnStart = Date.now(); tab.turnCost0 = tab.cost;
+      if (tab.local) { tab.perf = newPerf(); if (PF.tab === tab) renderPerf(); }
+      showTyping(tab);
       break;
     }
+    case 'mirror_perm': { // autorisation répondue sur un autre écran
+      const card = tab.perms && tab.perms.get(m.request_id);
+      if (card) permDone(tab, card, m.response && m.response.behavior === 'allow' ? 'Autorisé depuis un autre écran' : 'Refusé depuis un autre écran');
+      break;
+    }
+    case 'mirror_mode': // mode de permission changé sur un autre écran
+      tab.mode = m.mode === 'default' ? 'manual' : m.mode; if (tab.selMode) tab.selMode.value = tab.mode; updateStatus();
+      break;
+    case 'mirror_model': // IA changée sur un autre écran : cet onglet suit
+      tab.local = m.local; tab.localCtx = m.localCtx || null; applyLocalUI(tab, m.local); updateStatus();
+      sysLine(tab, `IA changée depuis un autre écran : ${aliasOf(m.local)}`);
+      break;
     case 'system':
       if (m.subtype === 'init') {
         const first = !tab.sessionId || tab.sessionId !== m.session_id;
@@ -2445,6 +2464,7 @@ async function replayHistory(tab) {
   let boot = false; // vérification de démarrage silencieuse : masquée aussi à la relecture
   for (const it of r.items) {
     const msg = it.message;
+    if (it.type === 'image_shown') { if (!boot) genShow(tab, it); continue; } // image générée ou capture, gardée dans la session
     if (it.type === 'user') {
       const c = msg.content;
       const firstText = typeof c === 'string' ? c : ((c || []).find(b => b.type === 'text') || {}).text || '';
@@ -2471,7 +2491,10 @@ async function replayHistory(tab) {
       if (msg.model) tab.lastModel = msg.model;
     }
   }
-  for (const card of tab.tools.values()) if (!card.done) { card.done = true; card.st.innerHTML = ''; card.st.appendChild(svg('dot')); }
+  for (const card of tab.tools.values()) {
+    if (card.gen && card.gen.classList.contains('loading')) { card.gen.remove(); card.gen = null; } // ancienne session : image non gardée
+    if (!card.done) { card.done = true; card.st.innerHTML = ''; card.st.appendChild(svg('dot')); }
+  }
   tab.group = null;
   tab.hasMessages = r.items.length > 0;
   // Session reprise avec l'IA qui l'a menée
@@ -3062,6 +3085,8 @@ async function checkUpdate() {
   const r = await api.updateCheck();
   if (!DLG) return; // fermée entre-temps
   if (!r.ok) return showDialog({ title: 'Mises à jour', text: `Impossible de vérifier les mises à jour : ${r.error}`, buttons: [close], onClose: closeDialog });
+  if (!r.newer && r.ahead) return showDialog({ title: 'Mises à jour', buttons: [close], onClose: closeDialog, // version de développement, pas encore publiée
+    text: [`Votre version (${r.current}) est plus récente que la dernière version publiée sur GitHub (${r.latest}).`, 'Rien à installer : vous avez déjà la version la plus récente.'] });
   if (!r.newer) return showDialog({ title: 'Mises à jour', text: `NyroxDebrid est à jour (version ${r.current}).`, buttons: [close], onClose: closeDialog });
   const link = h('button', 'dlg-link', 'Voir les nouveautés'); link.onclick = () => api.openUrl(r.page);
   showDialog({ title: 'Mise à jour disponible',
@@ -3141,6 +3166,8 @@ function setupSettings() {
   let histTimer = null;
   if (api.onSessionsChanged) api.onSessionsChanged(() => { clearTimeout(histTimer); histTimer = setTimeout(loadHistory, 400); });
   // session supprimée sur un autre écran : ses onglets ouverts ici se ferment
+  // une session affichée ici vient de démarrer sur un autre écran : on s'y rattache pour la suivre en direct
+  if (api.onChatLive) api.onChatLive((sid) => { for (const t of S.tabs) if (t.type !== 'term' && !t.ephemeral && t.sessionId === sid && !t.alive && !t.closing) startChat(t); });
   if (api.onSessionDeleted) api.onSessionDeleted((id) => { for (const t of S.tabs.filter(x => x.sessionId === id)) closeTab(t); });
 }
 // petit son (sans fichier) quand l'IA a besoin de vous ou a terminé

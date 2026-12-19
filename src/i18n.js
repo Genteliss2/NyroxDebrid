@@ -113,7 +113,7 @@
     'Création de l’image…': 'Creating the image…', 'Image générée': 'Generated image', 'Capture d’écran': 'Screenshot', 'Copier': 'Copy', 'Copier le lien': 'Copy link', 'Enregistrer': 'Save', 'Enregistré': 'Saved', 'Envoyer': 'Send', 'Installer': 'Install',
     'Installé': 'Installed', 'Utiliser': 'Use', 'Annuler': 'Cancel', 'Fermer': 'Close', 'Fermer (Échap)': 'Close (Esc)', 'Retour': 'Back',
     'Retirer': 'Remove', 'Renommer': 'Rename', 'Modifier': 'Edit', 'Supprimer': 'Delete', 'Rechercher': 'Search', 'Rafraîchir': 'Refresh',
-    'Réessayer': 'Retry', 'Plus tard': 'Later', 'Demander': 'Ask', 'Tout': 'All', 'Télécharger': 'Download', 'Ouvrir un dossier': 'Open a folder',
+    'Réessayer': 'Retry', 'Plus tard': 'Later', 'Demander': 'Ask', 'Tout': 'All', 'Télécharger': 'Download', 'Votre version ({}) est plus récente que la dernière version publiée sur GitHub ({}).': 'Your version ({}) is newer than the latest version published on GitHub ({}).', 'Rien à installer : vous avez déjà la version la plus récente.': 'Nothing to install: you already have the most recent version.', 'Autorisé depuis un autre écran': 'Allowed from another screen', 'Refusé depuis un autre écran': 'Denied from another screen', 'IA changée depuis un autre écran : {}': 'AI changed from another screen: {}', 'Ouvrir un dossier': 'Open a folder',
     'Épingler': 'Pin', 'Désépingler': 'Unpin', 'Image agrandie': 'Enlarged image', 'Revenir au chat': 'Back to chat', '+ Ajouter': '+ Add',
     'Recharger': 'Reload', 'Décharger': 'Unload', 'Gratuit (local)': 'Free (local)', 'Terminal actif': 'Terminal running',
     'Afficher NyroxDebrid': 'Show NyroxDebrid', 'Redémarrer': 'Restart', 'Quitter': 'Quit', 'Assistant IA local': 'Local AI assistant',

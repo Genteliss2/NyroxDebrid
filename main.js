@@ -1325,7 +1325,7 @@ ipcMain.handle('update:check', async () => {
     const rel = await r.json();
     const asset = (rel.assets || []).find(a => /^NyroxDebrid-Setup-.*\.exe$/i.test(a.name));
     const current = app.getVersion(), latest = String(rel.tag_name || '').replace(/^v/i, '');
-    return { ok: true, current, latest, newer: !!asset && newerThan(latest, current), page: rel.html_url,
+    return { ok: true, current, latest, newer: !!asset && newerThan(latest, current), ahead: !!latest && newerThan(current, latest), page: rel.html_url,
       asset: asset && { name: asset.name, size: asset.size, url: asset.browser_download_url, digest: asset.digest || null } };
   } catch (e) { return { ok: false, error: e.message }; }
 });
@@ -1426,7 +1426,14 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
   // shortcut: l'onglet rattaché garde le modèle de l'onglet qui a ouvert la session ; une demande d'autorisation reste affichée sur l'autre écran une fois répondue
   if (resume) {
     const live = [...chats.values()].find(c => c.sessionId === resume && c.tabs && c.dev === devOf(_e) && !c.closed && c !== chats.get(tabId)); // pas son propre moteur (changement de modèle)
-    if (live) { stopChat(tabId); live.tabs.add(tabId); chats.set(tabId, live); return { ok: true, localCtx: live.ctx, shared: true }; }
+    if (live) {
+      stopChat(tabId); live.tabs.add(tabId); chats.set(tabId, live);
+      setImmediate(() => { // après la réponse : commandes « / » et autorisations déjà en attente, comme sur l'autre écran
+        live.write({ type: 'control_request', request_id: `init-${tabId}`, request: { subtype: 'initialize' } });
+        for (const ev of (live.asking || new Map()).values()) send('chat:event', tabId, ev);
+      });
+      return { ok: true, localCtx: live.ctx, shared: true, local: live.model };
+    }
   }
   const dev = devOf(_e), guest = !!(_e && _e.guest);
   if (guest) {
@@ -1436,6 +1443,8 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
   }
   const sandbox = guest ? (isEphemeral(cwd) ? cwd : sessionsDir(dev)) : null;
   if (ephemeral || isEphemeral(cwd)) { ephemeral = true; resume = null; }
+  // changement de modèle sur une session ouverte sur plusieurs écrans : tous passent ensemble au nouveau moteur
+  const prev = chats.get(tabId), mates = prev && prev.tabs && resume && prev.sessionId === resume ? [...prev.tabs].filter(t => t !== tabId && chats.get(t) === prev) : [];
   stopChat(tabId);
   // NyroxDebrid n'utilise que des IA locales : sans choix explicite, la dernière utilisée ou l'IA intégrée
   local = local || (model && model !== 'default' ? model : null) || (await readLocalJournal()).derniere || defaultModel();
@@ -1456,10 +1465,16 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
     });
   } catch (e) { return { ok: false, error: e.message }; }
   chats.set(tabId, m); m.tabs = new Set([tabId]); m.dev = dev; m.ctx = plan.ctx;
+  if (mates.length) {
+    for (const t of mates) { chats.set(t, m); m.tabs.add(t); send('chat:event', t, { type: 'mirror_model', local, localCtx: plan.ctx }); }
+    try { prev.stop(); } catch {}
+  }
   // les événements d'un moteur remplacé (changement de modèle, nouvelle conversation) sont ignorés
   const live = () => [...m.tabs].filter(t => chats.get(t) === m);
   m.on('event', (msg) => {
     for (const t of live()) send('chat:event', t, msg);
+    // moteur démarré : les autres écrans qui affichent cette session s'y rattachent pour tout voir en direct
+    if (msg && msg.type === 'system' && msg.subtype === 'init' && msg.session_id) sendDev(dev, 'chat:live', msg.session_id);
     if (msg && msg.type === 'result') sendDev(dev, 'sessions:changed', cwd); // fin de réponse : la conversation est enregistrée
   });
   m.on('exit', (code) => { for (const t of live()) { chats.delete(t); send('chat:exit', t, code); } });
@@ -1470,10 +1485,13 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
 function writeChat(tabId, obj) {
   const c = chats.get(tabId);
   if (!c) return false;
-  if (obj && obj.type === 'user' && c.tabs) { // les autres écrans de la session voient le message tout de suite
-    for (const t of c.tabs) if (t !== tabId && chats.get(t) === c) send('chat:event', t, { type: 'mirror_user', message: obj.message });
-    sendDev(c.dev, 'sessions:changed', null); // nouvelle session : apparaît aussitôt dans l'historique des autres écrans
-  }
+  const others = c.tabs ? [...c.tabs].filter(t => t !== tabId && chats.get(t) === c) : [];
+  // les autres écrans de la session voient tout de suite : le message, la réponse à une autorisation, le changement de mode
+  const mirror = !obj ? null : obj.type === 'user' ? { type: 'mirror_user', message: obj.message }
+    : obj.type === 'control_response' && obj.response ? { type: 'mirror_perm', request_id: obj.response.request_id, response: obj.response.response }
+    : obj.type === 'control_request' && obj.request && obj.request.subtype === 'set_permission_mode' ? { type: 'mirror_mode', mode: obj.request.mode } : null;
+  if (mirror) for (const t of others) send('chat:event', t, mirror);
+  if (obj && obj.type === 'user' && c.tabs) sendDev(c.dev, 'sessions:changed', null); // nouvelle session : apparaît aussitôt dans l'historique des autres écrans
   return c.write(obj);
 }
 function stopChat(tabId) {
@@ -1720,7 +1738,7 @@ ipcMain.handle('sessions:load', async (_e, cwd, id) => {
       let o; try { o = JSON.parse(line); } catch { continue; }
       if ((o.type === 'user' || o.type === 'assistant') && o.message && !o.isSidechain && !o.isMeta) {
         out.push({ type: o.type, message: o.message, toolUseResult: o.toolUseResult });
-      }
+      } else if (o.type === 'image_shown' && o.data) out.push({ type: o.type, tool_use_id: o.tool_use_id, mime: o.mime, data: o.data, label: o.label });
     }
   } catch (e) { return { error: e.message, items: [] }; }
   return { items: out.slice(-600) };

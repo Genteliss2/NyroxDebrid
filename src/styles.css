@@ -1168,8 +1168,12 @@ html.mobile #btn-update, html.mobile #btn-tools, html.mobile #btn-req { display:
 .gen-img .gen-label { position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff;
   text-shadow: 0 1px 6px rgba(0,0,0,.5); animation: genPulse 1.6s var(--ease) infinite alternate; }
 .gen-img img { display: block; width: 100%; height: 100%; object-fit: cover; animation: genReveal .9s var(--ease); }
-.gen-img .gen-save { position: absolute; right: 10px; bottom: 10px; background: var(--glass); backdrop-filter: blur(10px); text-decoration: none;
-  opacity: 0; transition: opacity var(--dur-1) var(--ease); }
+.gen-img .gen-save { position: absolute; right: 10px; bottom: 10px; width: 32px; height: 32px; border-radius: var(--radius-pill, 50%);
+  display: flex; align-items: center; justify-content: center; background: var(--glass); backdrop-filter: blur(10px); color: var(--text);
+  border: .5px solid var(--border-2); opacity: 0; transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--spring); }
+.gen-img .gen-save svg { width: 16px; height: 16px; }
+.gen-img .gen-save:hover { transform: scale(1.06); }
+.gen-img .gen-save:focus-visible { outline: 2px solid var(--accent-2); }
 .gen-img:hover .gen-save, .gen-img .gen-save:focus-visible, html.mobile .gen-img .gen-save { opacity: 1; }
 @keyframes genSpin { to { transform: rotate(360deg); } }
 @keyframes genBreath { from { opacity: .6; } to { opacity: .95; } }

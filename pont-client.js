@@ -93,6 +93,7 @@
     onConfigChanged: on('config:changed'),
     onSessionsChanged: on('sessions:changed'),
     onSessionDeleted: on('session:deleted'),
+    onChatLive: on('chat:live'),
     onCommand: on('app:command'), onHotkey: on('app:hotkey'),
   };
 
