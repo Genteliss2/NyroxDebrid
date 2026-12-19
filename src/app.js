@@ -934,7 +934,7 @@ async function pollHw() {
   if (!PF.tab) return;
   PF.hw = await api.localHw();
   renderPerf();
-  PF.timer = setTimeout(pollHw, 1500);
+  PF.timer = setTimeout(pollHw, 500);
 }
 function openPerf(tab) {
   PF.tab = tab;
@@ -1140,8 +1140,8 @@ libQ.addEventListener('input', () => { clearTimeout(LIB.timer); LIB.timer = setT
 async function openLibrary(tab) {
   LIB.tab = tab;
   libPanel.classList.remove('lib-closed'); libCatcher.classList.remove('hidden');
-  if (!reducedMotion()) {
-    libPanel.style.transformOrigin = originFrom(libPanel, tab.localBtn);
+  if (!reducedMotion()) { // ouvert depuis Prérequis : l'onglet actif peut être un terminal, sans bouton IA
+    libPanel.style.transformOrigin = tab && tab.localBtn ? originFrom(libPanel, tab.localBtn) : 'center';
     libPanel.animate([{ transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }], { duration: 560, easing: APPLE_EASE });
   }
   libQ.focus();
@@ -1153,7 +1153,7 @@ function closeLibrary() {
   if (libPanel.classList.contains('lib-closed') || libPanel.dataset.closing) return;
   libPanel.dataset.closing = '1'; libCatcher.classList.add('hidden');
   const done = () => { if (libPanel.dataset.closing) { libPanel.classList.add('lib-closed'); delete libPanel.dataset.closing; } };
-  if (reducedMotion() || !LIB.tab) { done(); return; }
+  if (reducedMotion() || !LIB.tab || !LIB.tab.localBtn) { done(); return; }
   libPanel.style.transformOrigin = originFrom(libPanel, LIB.tab.localBtn);
   const a = libPanel.animate([{ transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.7, 0.2)', fill: 'forwards' });
   const fin = () => { done(); a.cancel(); };
@@ -2876,7 +2876,7 @@ function renderTools() {
   let kind = null;
   for (const t of TOOLS_UI.list) {
     if (t.kind !== kind) { kind = t.kind; box.appendChild(h('div', 'tools-sec', KIND_LABEL[kind] || kind)); }
-    const card = h('div', 'mem-note tool-card');
+    const card = h('div', 'mem-note tool-card'); card.dataset.tool = t.id;
     const top = h('div', 'tool-top');
     top.append(h('b', '', t.name), h('span', 'tool-by', t.by));
     const lic = h('button', 'tool-lic', t.license); lic.title = 'Voir la page officielle et la licence'; lic.onclick = () => api.openUrl(t.page);
@@ -2884,10 +2884,10 @@ function renderTools() {
     card.append(top, h('div', 'tool-desc', t.desc));
     const row = h('div', 'tool-row'), p = TOOLS_UI.prog[t.id];
     if (t.installing || p) {
-      const pct = p && p.total ? Math.round(p.got / p.total * 100) : 0;
+      const pct = toolPct(p);
       const bar = h('div', 'pf-bar'), fill = h('i'); fill.style.cssText = `width:${pct}%;background:var(--accent)`; bar.appendChild(fill);
       const cancel = h('button', 'lib-btn ghost2', 'Annuler'); cancel.onclick = () => api.toolsCancel(t.id);
-      row.append(bar, h('small', '', p ? `${pct} % · ${(p.got / 1e9).toFixed(1)} / ${(p.total / 1e9).toFixed(1)} Go` : 'préparation…'), cancel);
+      row.append(bar, h('small', '', p ? toolProgText(p) : 'préparation…'), cancel);
     } else if (t.installed) {
       row.append(h('button', 'lib-btn done', '✓ Installé'), h('span', 'tool-by', 'Disponible pour l’IA dans les nouvelles conversations'));
       const del = h('button', 'lib-btn ghost2', 'Supprimer');
@@ -2910,7 +2910,15 @@ function renderTools() {
   }
 }
 async function loadTools() { TOOLS_UI.list = await api.toolsList(); if (toolsOpen()) renderTools(); }
-if (api.onToolsProgress) api.onToolsProgress((p) => { TOOLS_UI.prog[p.id] = p; if (toolsOpen()) renderTools(); });
+const toolPct = (p) => p && p.total ? Math.round(p.got / p.total * 100) : 0;
+const toolProgText = (p) => `${toolPct(p)} % · ${(p.got / 1e9).toFixed(1)} / ${(p.total / 1e9).toFixed(1)} Go`;
+// Progression : mise à jour sur place de la barre (tout reconstruire faisait clignoter la fenêtre)
+if (api.onToolsProgress) api.onToolsProgress((p) => {
+  TOOLS_UI.prog[p.id] = p;
+  if (!toolsOpen()) return;
+  const card = $(`#tools-list [data-tool="${CSS.escape(p.id)}"]`), fill = card && $('.pf-bar i', card), txt = card && $('.tool-row small', card);
+  if (fill && txt) { fill.style.width = toolPct(p) + '%'; txt.textContent = toolProgText(p); } else renderTools();
+});
 // Panneau vitré (Outils, Prérequis) : ouverture depuis son bouton, fermeture par la croix, le fond ou Échap
 function makePanel(panel, catcher, btn, onOpen) {
   const isOpen = () => !panel.classList.contains('ia-closed') && !panel.dataset.closing;
@@ -2965,11 +2973,8 @@ async function renderReq() {
   libBtn.onclick = () => { closeReq(); openLibrary(S.active || S.tabs[0]); };
   reqCard('Un modèle d’IA', r.models ? `${r.models} installé(s)` : 'Aucun modèle installé', r.models ? 'ok' : 'bad',
     'Les modèles sont trop gros pour l’installateur (2 à 50 Go) : choisis-en un dans la bibliothèque selon ta carte graphique.', [libBtn]);
-  const nv = r.gpus.some(g => g.vendor === 'nvidia' || /nvidia|geforce|rtx/i.test(g.name)), amd = r.gpus.some(g => g.vendor === 'amd'), intel = r.gpus.some(g => g.vendor === 'intel');
   reqCard('Pilote de la carte graphique', r.gpus.length ? r.gpus.map(g => `${g.name} (${g.vramGB} ${cfgVal('uiLang') === 'fr' ? 'Go' : 'GB'})`).join(' + ') : 'Aucune carte graphique détectée', r.gpus.length ? 'ok' : 'warn',
-    'Garde le pilote à jour pour de meilleures performances : NVIDIA (CUDA, indispensable pour les RTX 50), AMD ou Intel (Vulkan).',
-    [...(nv || !r.gpus.length ? [reqLink('Pilotes NVIDIA', 'https://www.nvidia.com/drivers')] : []), ...(amd ? [reqLink('Pilotes AMD', 'https://www.amd.com/support')] : []),
-      ...(intel ? [reqLink('Pilotes Intel', 'https://www.intel.com/content/www/us/en/download-center/home.html')] : [])]);
+    'Garde le pilote à jour pour de meilleures performances : NVIDIA (CUDA, indispensable pour les RTX 50), AMD ou Intel (Vulkan).', []);
   reqList.appendChild(h('div', 'tools-sec', 'Facultatif'));
   const t = r.tailscale || {};
   const tsState = !t.installed ? ['Non installé', 'warn'] : !t.connected ? ['Installé, non connecté', 'warn'] : !t.https ? ['Connecté · HTTPS à activer', 'warn']

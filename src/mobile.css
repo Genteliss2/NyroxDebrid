@@ -61,7 +61,11 @@ html.mobile .toolbar > * { flex-shrink: 0; }
 html.mobile .local-label { max-width: 38vw; }
 html.mobile .btn-to-term { display: none; } /* terminal : plus tard */
 html.mobile .local-menu, html.mobile .menu { max-width: calc(100vw - 16px); min-width: 0; }
-html.mobile .local-menu { width: calc(100vw - 20px); }
+/* fixed : la barre défile en x (overflow) et rognait le menu ; .pane (contain: paint) sert de repère */
+html.mobile .local-menu {
+  position: fixed; top: 52px; left: 10px; z-index: 60; width: calc(100vw - 20px);
+  max-height: calc(var(--vvh, 100dvh) - 72px - env(safe-area-inset-bottom)); overflow-y: auto;
+}
 html.mobile .thread { padding: 16px 12px 24px; gap: 12px; }
 html.mobile .msg.user { max-width: 88%; }
 html.mobile .msg.assistant { gap: 8px; }

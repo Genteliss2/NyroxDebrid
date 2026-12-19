@@ -24,4 +24,15 @@ const guest = { sandbox: 'C:\\x' };
 for (const m of ['bypassPermissions', 'acceptEdits', 'auto', undefined]) assert.strictEqual(guestMode(guest, m), 'default');
 assert.strictEqual(guestMode(guest, 'plan'), 'plan');
 assert.strictEqual(guestMode({}, 'acceptEdits'), 'acceptEdits'); // propriétaire : inchangé
+// 4) faux bureau deviné par l'IA : un fichier nouveau va sur le vrai bureau, le reste ne bouge pas
+{
+  const { _test: { fixDesktop, setDesktop } } = require('../moteur.js');
+  const home = os.homedir(), real = path.join(home, 'OneDrive', 'Bureau');
+  setDesktop(real);
+  assert.strictEqual(fixDesktop(path.join(home, 'Desktop', 'zz-nyrox-test.txt')), path.join(real, 'zz-nyrox-test.txt'));
+  assert.strictEqual(fixDesktop(path.join(home, 'OneDrive', 'Desktop', 'a', 'b.txt')), path.join(real, 'a', 'b.txt'));
+  assert.strictEqual(fixDesktop(path.join(real, 'x.txt')), path.join(real, 'x.txt'));
+  assert.strictEqual(fixDesktop('D:\\Projets\\Desktop\\x.txt'), 'D:\\Projets\\Desktop\\x.txt', 'dossier Desktop hors profil redirigé à tort');
+  setDesktop(null);
+}
 console.log('securite.test.js : tous les tests passent');

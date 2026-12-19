@@ -119,7 +119,22 @@ const blocked = (why) => new Error(`Action refusée par NyroxDebrid (protection 
 
 // ---------- Utilitaires ----------
 function clip(s, n = MAX_OUT) { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + `\n… (${s.length - n} caractères coupés)` : s; }
-function abs(cwd, p) { return p ? path.resolve(cwd, String(p)) : cwd; }
+// Vrai bureau (dossier connu de Windows, souvent redirigé vers OneDrive\Bureau), donné par main.js.
+// Les IA devinent souvent un faux chemin (C:\Users\x\Desktop, OneDrive\Desktop…) : un fichier NOUVEAU visé là va sur le vrai bureau.
+let DESKTOP = null;
+const setDesktop = (d) => { DESKTOP = d ? path.resolve(d) : null; };
+function fixDesktop(f) {
+  if (!DESKTOP) return f;
+  const home = require('os').homedir().toLowerCase();
+  const m = f.match(/^(.*?)[\\/](?:Desktop|Bureau)(?=[\\/]|$)/i);
+  if (!m) return f;
+  const parent = m[1].toLowerCase();
+  if (path.resolve(m[0]).toLowerCase() === DESKTOP.toLowerCase()) return f;
+  if (parent !== home && !(parent.startsWith(home + '\\onedrive') && path.dirname(parent) === home)) return f;
+  if (fs.existsSync(f)) return f; // fichier existant : on le laisse où il est (lecture, modification)
+  return DESKTOP + f.slice(m[0].length);
+}
+function abs(cwd, p) { return p ? fixDesktop(path.resolve(cwd, String(p))) : cwd; }
 function globToRegex(glob) {
   let re = '', i = 0;
   glob = glob.replace(/\\/g, '/');
@@ -819,4 +834,4 @@ class Moteur extends EventEmitter {
   }
 }
 
-module.exports = { Moteur, TOOLS, insideDir, _test: { protectedPath, OPAQUE, guestMode, commandDanger } }; // _test : tests/securite.test.js
+module.exports = { Moteur, TOOLS, insideDir, setDesktop, _test: { protectedPath, OPAQUE, guestMode, commandDanger, fixDesktop, setDesktop } }; // _test : tests/securite.test.js

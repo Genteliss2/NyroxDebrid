@@ -125,7 +125,7 @@ async function iaMaPrompt(local) {
     '',
     '# Contexte fourni par NyroxDebrid (informations réelles, à jour)',
     `- Exécution : EN LOCAL, sur cet ordinateur (IA « ${local} »). Date : ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`,
-    `- Dossier de travail : chemin donné par les outils ; bureau de l'utilisateur (quand il dit « mon bureau ») : ${app.getPath('desktop')}`,
+    `- Dossier de travail : chemin donné par les outils ; bureau de l'utilisateur (quand il dit « mon bureau » ou « sur le bureau ») : ${app.getPath('desktop')} — c'est le SEUL vrai bureau : n'utilise jamais un autre chemin (ni ${path.join(os.homedir(), 'Desktop')}, ni un dossier OneDrive deviné). En PowerShell : [Environment]::GetFolderPath('Desktop').`,
     `- Fichier de consignes IA.ma : ${IA_MA_PATH} (lecture et modification permises, suppression interdite ; son contenu est repris ci-dessous)`,
     `- Journal des IA : ${LOCAL_JOURNAL} (tenu par NyroxDebrid ; lecture seule, ne le modifie pas)`,
     "- Changer d'IA se fait dans NyroxDebrid avec le bouton de choix de l'IA en haut : tu ne peux pas le faire toi-même. N'exécute jamais llama-server ni llama-cli toi-même et n'arrête jamais le moteur : NyroxDebrid le gère (llama.cpp).",
@@ -148,33 +148,6 @@ function guestPrompt(local, sandbox) {
     "- Documents joints : leur contenu est déjà inclus dans le message ; utilise « lire_fichier » seulement pour lire la suite d'un document tronqué.",
     `- IA utilisée : « ${local} », en local. Date : ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`,
   ].join('\n');
-}
-// ---------- Conversation depuis un téléphone : l'IA sait d'où on lui écrit ----------
-// Modèle probable d'après la taille de l'écran en points (portrait) et la densité ; Apple ne donne pas le modèle exact au web.
-const IPHONE_SCREENS = {
-  '320x568@2': 'iPhone SE (1re génération) ou 5s', '375x667@2': 'iPhone SE (2e ou 3e génération), 6, 7 ou 8',
-  '414x736@3': 'iPhone 6, 7 ou 8 Plus', '375x812@3': 'iPhone X, XS, 11 Pro, 12 mini ou 13 mini',
-  '414x896@2': 'iPhone XR ou 11', '414x896@3': 'iPhone XS Max ou 11 Pro Max', '390x844@3': 'iPhone 12, 13, 14 ou 16e',
-  '428x926@3': 'iPhone 12 Pro Max, 13 Pro Max ou 14 Plus', '393x852@3': 'iPhone 14 Pro, 15, 15 Pro ou 16',
-  '430x932@3': 'iPhone 14 Pro Max, 15 Plus, 15 Pro Max ou 16 Plus', '402x874@3': 'iPhone 16 Pro ou 17 Pro',
-  '440x956@3': 'iPhone 16 Pro Max ou 17 Pro Max', '420x912@3': 'iPhone Air',
-};
-function deviceContext(e) {
-  if (!e || !e.mobile) return '';
-  const c = e.client || {}, type = c.type || 'téléphone';
-  const model = type === 'iPhone' ? IPHONE_SCREENS[`${c.screen}@${Math.round(c.dpr || 0)}`] : null;
-  const ts = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(c.host || '');
-  const lines = [
-    '', '# Appareil de l\'utilisateur pour cette conversation (fourni par NyroxDebrid)',
-    `- L'utilisateur t'écrit depuis son ${type}${e.deviceName && e.deviceName !== type ? ` (« ${e.deviceName} »)` : ''}, avec le compagnon mobile de NyroxDebrid : il n'est pas devant l'ordinateur.`,
-    c.os ? `- Système : ${c.os}.` : '',
-    model ? `- Modèle probable : ${model} (déduit de l'écran, ${c.screen} points ; le modèle exact n'est pas connu).` : c.screen ? `- Écran : ${c.screen} points.` : '',
-    `- Il utilise ${c.standalone ? "l'app NyroxDebrid ajoutée à son écran d'accueil" : 'NyroxDebrid dans son navigateur'}${ts ? ', connecté à distance par Tailscale' : c.host ? ', sur le même réseau que l\'ordinateur' : ''}.`,
-    c.lang || c.tz ? `- Langue : ${c.lang || '?'} · fuseau horaire : ${c.tz || '?'}.` : '',
-    "- Tu tournes toujours sur l'ordinateur : les fichiers que tu crées y restent ; il peut les télécharger depuis la conversation (bouton « Télécharger »).",
-    "- Il ne voit pas l'écran de l'ordinateur : ne lui demande pas de cliquer ou de regarder quelque chose sur le PC. Réponses courtes, faciles à lire sur un petit écran.",
-  ];
-  return '\n' + lines.filter(Boolean).join('\n');
 }
 const fichiers = require('./fichiers.js'); // lecture des PDF, documents Office, images (pièces jointes + outil lire_fichier)
 // Paramètres → « Caractéristique IA » : lecture et écriture de IA.ma depuis l'éditeur intégré
@@ -531,16 +504,17 @@ async function engineUp() {
 // Matériel : répartition du modèle (moteur) + état des cartes graphiques (nvidia-smi)
 ipcMain.handle('local:hw', async () => {
   const out = { engineLog: true, lastEngine };
-  try {
-    const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(1500) })).json();
-    out.models = (ps.models || []).map(m => ({ name: m.name, size: m.size, vram: m.size_vram, ctx: m.context_length, expires: m.expires_at }));
-  } catch { out.models = null; }
-  try {
-    const csv = await new Promise((res, rej) => require('child_process').execFile('nvidia-smi',
+  // les deux mesures en parallèle : la fenêtre Performances se rafraîchit plus vite
+  await Promise.all([
+    fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(1500) }).then(r => r.json()).then(ps => {
+      out.models = (ps.models || []).map(m => ({ name: m.name, size: m.size, vram: m.size_vram, ctx: m.context_length, expires: m.expires_at }));
+    }).catch(() => { out.models = null; }),
+    new Promise((res, rej) => require('child_process').execFile('nvidia-smi',
       ['--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw', '--format=csv,noheader,nounits'],
-      { windowsHide: true, timeout: 3000 }, (e, so) => e ? rej(e) : res(so)));
-    out.gpus = csv.trim().split(/\r?\n/).map(r => { const [name, used, total, util, temp, power] = r.split(',').map(s => s.trim()); return { name: name.replace('NVIDIA GeForce ', ''), used: +used, total: +total, util: +util, temp: +temp, power: parseFloat(power) }; });
-  } catch { out.gpus = null; }
+      { windowsHide: true, timeout: 3000 }, (e, so) => e ? rej(e) : res(so))).then(csv => {
+      out.gpus = csv.trim().split(/\r?\n/).map(r => { const [name, used, total, util, temp, power] = r.split(',').map(s => s.trim()); return { name: name.replace('NVIDIA GeForce ', ''), used: +used, total: +total, util: +util, temp: +temp, power: parseFloat(power) }; });
+    }).catch(() => { out.gpus = null; }),
+  ]);
   return out;
 });
 
@@ -1396,7 +1370,8 @@ ipcMain.handle('mobile:role', (_e, id, role) => { pont.setRole(id, role); return
 
 // ---------- Sessions chat (moteur maison : moteur.js) ----------
 const chats = new Map(); // tabId -> moteur de discussion (moteur.js)
-const { Moteur } = require('./moteur.js');
+const { Moteur, setDesktop } = require('./moteur.js');
+setDesktop(app.getPath('desktop'));
 
 ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, resume, ephemeral, local }) => {
   const dev = devOf(_e), guest = !!(_e && _e.guest);
@@ -1419,7 +1394,7 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
     m = new Moteur({
       cwd, model: local, permissionMode, resume, ephemeral, engineUrl: ENGINE_URL, ctx: plan.ctx, root: ROOT,
       storeDir: projectDir(cwd, dev), allowDirs: guest ? [] : [path.dirname(IA_MA_PATH)], memoire: guest ? null : memoire,
-      systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)) + deviceContext(_e), sandbox,
+      systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)), sandbox, // l'IA ne sait pas d'où on lui écrit (PC ou iPhone) : elle agit comme si l'utilisateur était au PC
       fichiers, canSee: hasVision, thinkLevel: () => config.thinkLevel || 'normal',
       genererImage: !guest && outils.imageTool() ? (a) => outils.generate(a) : null, // outil proposé seulement s'il est installé
       describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),

@@ -2,6 +2,18 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.4.3] — 2026-12-19
+### Changed
+- The AI no longer receives any information about the device you write from (PC or iPhone): it works as if you were at the PC.
+- Saving "on the desktop": the AI is given the exact desktop folder, and a new file aimed at a guessed desktop path
+  (for example `Desktop` instead of a OneDrive-redirected desktop) is saved to the real desktop.
+- Performance window refreshes about three times faster.
+- Requirements: the graphics driver card is now a simple message (no links to vendor sites).
+### Fixed
+- iPhone companion: the AI model menu was hidden behind the conversation.
+- Opening the model library from Requirements could show an empty list.
+- Tools window flickered during downloads (progress is now updated in place).
+
 ## [2.4.2] — 2026-12-19
 ### Added
 - **Requirements** button (next to Tools): what the installer can't include, with its live status — AI engine, AI model,
