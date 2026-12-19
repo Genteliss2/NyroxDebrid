@@ -747,16 +747,18 @@ async function installedModels() {
 // noms comparés sans tenir compte des majuscules (huihui_ai/Qwen3.8-… peut être listé en minuscules)
 const sameModel = (a, b) => { a = String(a).toLowerCase(); b = String(b).toLowerCase(); return a === b || a === b + ':latest' || a + ':latest' === b; };
 // ---------- Matériel de l'ordinateur et IA conseillée ----------
-// NyroxDebrid choisit l'IA la plus capable qui reste RAPIDE sur cet ordinateur : elle doit tenir entièrement
-// dans la mémoire des cartes graphiques (sinon elle déborde sur le processeur et devient lente).
-// Jamais en dessous de 2 milliards de paramètres. Même famille (Qwen) partout : voit les images, utilise les outils, parle français.
+// NyroxDebrid conseille un modèle MoE qui reste RAPIDE sur cet ordinateur, priorité à la lecture du prompt : il doit
+// tenir entièrement dans la mémoire des cartes graphiques ; sinon un MoE léger dont les experts passent en mémoire vive.
+// IA conseillée : toujours un modèle MoE (peu de paramètres actifs par mot : rapide), du plus gros au plus petit.
+// size = taille du fichier en Gio (comparée à la mémoire graphique), dl = téléchargement en Go. Fichiers vérifiés sur Hugging Face.
 const MODEL_TIERS = [
-  // 27b : 19,5 Go suffisent (module de vision gardé sur le processeur, contexte ajusté par l'auto-optimisation) ;
-  // mesuré sur RTX 5070 12 Go + RTX 3060 Ti 8 Go : environ 21 tokens/s
-  { model: 'hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Q4_K_M', dl: 17.5, vram: 19.5, params: '27 milliards de paramètres' },
-  { model: 'hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M', dl: 6.2, vram: 9, params: '9 milliards de paramètres' },
-  { model: 'hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M', dl: 3.1, vram: 5, params: '4 milliards de paramètres' },
-  { model: BUILTIN_MODEL, dl: 1.7, vram: 0, params: '2 milliards de paramètres' },
+  { model: 'hf.co/mradermacher/Qwen3.5-122B-A10B-abliterated-GGUF:Q4_K_M', dl: 74.2, size: 69.1, params: '122 milliards de paramètres (MoE, 10 milliards actifs)' },
+  { model: 'hf.co/mradermacher/Qwen3.5-122B-A10B-abliterated-GGUF:IQ4_XS', dl: 66, size: 61.5, params: '122 milliards de paramètres (MoE, 10 milliards actifs)' },
+  { model: 'hf.co/mradermacher/Huihui-Qwen4-35B-A3B-abliterated-GGUF:Q4_K_M', dl: 36.6, size: 34.1, params: '35 milliards de paramètres (MoE, 3 milliards actifs)' },
+  { model: 'hf.co/mradermacher/Huihui-Qwen4-35B-A3B-abliterated-GGUF:IQ4_XS', dl: 31.7, size: 29.5, params: '35 milliards de paramètres (MoE, 3 milliards actifs)' },
+  { model: 'hf.co/mradermacher/gpt-oss-20b-abliterated-i1-GGUF:Q4_K_M', dl: 15.8, size: 14.7, params: '21 milliards de paramètres (MoE, 3,6 milliards actifs)' },
+  { model: 'hf.co/mradermacher/gpt-oss-20b-abliterated-i1-GGUF:IQ4_XS', dl: 12.1, size: 11.3, params: '21 milliards de paramètres (MoE, 3,6 milliards actifs)' },
+  { model: 'hf.co/mradermacher/Qwen3.5-2B-MoE-A1.3B-abliterated-GGUF:Q4_K_M', dl: 1.3, size: 1.2, params: '2 milliards de paramètres (MoE, 1,3 milliard actif)' },
 ];
 let hwCache = null;
 async function detectHardware() {
@@ -786,18 +788,22 @@ async function detectHardware() {
 }
 function recommendModel(hw) {
   const fitsDisk = (t) => hw.freeGB === null || hw.freeGB >= t.dl + 3;
-  let pick, why;
-  if (hw.usableVramGB >= 4) {
-    pick = MODEL_TIERS.find(t => hw.usableVramGB >= t.vram && fitsDisk(t));
-    why = `carte graphique : ${hw.usableVramGB} Go de mémoire`;
-  } else {
-    // sans carte graphique utilisable : le processeur fait tout, on reste léger pour garder des réponses rapides
-    pick = MODEL_TIERS.find(t => t.model === (hw.ramGB >= 16 && hw.threads >= 8 ? 'hf.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Q4_K_M' : BUILTIN_MODEL) && fitsDisk(t));
-    why = `sans carte graphique adaptée : processeur ${hw.threads} cœurs, ${hw.ramGB} Go de mémoire`;
+  const vram = hw.usableVramGB >= 4 ? hw.usableVramGB : 0, ram = Math.max(0, hw.ramGB - 6); // ~6 Go laissés à Windows
+  const allGpu = (t) => vram >= t.size + 1.5; // + contexte et calcul
+  // priorité à la vitesse de lecture du prompt : le plus gros MoE qui tient ENTIER dans les cartes graphiques
+  let pick = MODEL_TIERS.find(t => t.size >= 10 && allGpu(t) && fitsDisk(t)), why; // le 2B ne sert qu'aux petits PC
+  if (pick) why = `tient entièrement dans ${vram} Go de mémoire graphique : lecture du prompt et écriture rapides`;
+  else {
+    // sinon : experts en mémoire vive ; le plus petit MoE de qualité qui tient, pour garder une lecture du prompt correcte
+    const strong = vram || (hw.ramGB >= 16 && hw.threads >= 8);
+    pick = MODEL_TIERS.find(t => t.size <= 12 && t.size >= 10 && strong && vram + ram >= t.size + 1.5 && fitsDisk(t))
+      || MODEL_TIERS.find(t => t.size < 2 && fitsDisk(t));
+    why = vram ? `${vram} Go de mémoire graphique + mémoire vive (${hw.ramGB} Go) : les experts du modèle passent en mémoire vive`
+      : `sans carte graphique adaptée : processeur ${hw.threads} cœurs, ${hw.ramGB} Go de mémoire`;
   }
-  pick = pick || MODEL_TIERS[MODEL_TIERS.length - 1];
-  const best = hw.usableVramGB >= 4 ? MODEL_TIERS.find(t => hw.usableVramGB >= t.vram) : null;
-  if (best && best.model !== pick.model) why += ` · limité par l'espace disque libre (${hw.freeGB} Go)`;
+  if (!pick) return { model: BUILTIN_MODEL, dl: 1.7, size: 1.6, params: '2 milliards de paramètres', why: `espace disque libre insuffisant (${hw.freeGB} Go)` };
+  const best = MODEL_TIERS.find(t => t.size >= 10 && allGpu(t));
+  if (best && best !== pick && !fitsDisk(best)) why += ` · limité par l'espace disque libre (${hw.freeGB} Go)`;
   return { ...pick, why };
 }
 // IA par défaut : celle conseillée pour ce PC si elle a été installée, sinon l'IA intégrée
