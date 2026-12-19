@@ -2,6 +2,13 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.5] — 2026-12-19
+### Changed
+- Generation settings (temperature, top_p, top_k, min_p) adapted to each model, taken from the source: the model file,
+  the parameters of an Ollama-format model, or the official `generation_config.json` of the original model on Hugging Face
+  (read once, then cached). Without any recommendation, a sensible value for thinking models (0.6) replaces llama.cpp's
+  generic one (0.8).
+
 ## [2.5.4] — 2026-12-19
 ### Fixed
 - Accented characters could be corrupted ("�") when they fell between two pieces of the engine's stream, in answers and

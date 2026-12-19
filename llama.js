@@ -100,12 +100,12 @@ module.exports = function createEngine(o) {
           const layer = (t) => (j.layers || []).find(l => l.mediaType === 'application/vnd.ollama.image.' + t);
           const models = (j.layers || []).filter(l => l.mediaType === 'application/vnd.ollama.image.model');
           const model = models[0]; if (!model) continue;
-          const proj = layer('projector');
+          const proj = layer('projector'), params = layer('params');
           const blob = (l) => path.join(dir, 'blobs', l.digest.replace(':', '-'));
           const [host, ns, m] = parts;
           const base = host === 'registry.ollama.ai' ? (ns === 'library' ? m : `${ns}/${m}`) : `${host}/${ns}/${m}`;
           // modèle en plusieurs morceaux (un fichier par morceau) : noms attendus par llama.cpp créés au chargement (splitParts)
-          out.push({ name: `${base}:${e.name}`, model: blob(model), parts: models.length > 1 ? models.map(blob) : null, mmproj: proj ? blob(proj) : null,
+          out.push({ name: `${base}:${e.name}`, model: blob(model), parts: models.length > 1 ? models.map(blob) : null, mmproj: proj ? blob(proj) : null, params: params ? blob(params) : null,
             size: models.reduce((s, l) => s + l.size, 0) + (proj ? proj.size : 0), digest: model.digest.replace('sha256:', ''), dir, source: 'ollama' });
         } catch {}
       }
@@ -449,25 +449,71 @@ Start-Sleep -Seconds 10 }`;
   // Réglages de génération recommandés par le modèle lui-même (clés general.sampling.* du GGUF, comme le faisait Ollama
   // avec ses paramètres) : sans eux, llama-server prend ses valeurs génériques (température 0.8, top_p 0.95…), trop
   // libres pour certains modèles abliterated, qui se mettent alors à divaguer. Une valeur demandée par l'appel reste prioritaire.
-  function sampling(entry) {
-    let m = {}; try { m = readGguf(entry.model) || {}; } catch {}
-    const s = {};
-    if (m['general.sampling.temp'] !== undefined) s.temperature = Math.round(m['general.sampling.temp'] * 100) / 100;
-    if (m['general.sampling.top_p'] !== undefined) s.top_p = Math.round(m['general.sampling.top_p'] * 100) / 100;
-    if (m['general.sampling.top_k'] !== undefined) s.top_k = m['general.sampling.top_k'];
-    if (m['general.sampling.min_p'] !== undefined) s.min_p = Math.round(m['general.sampling.min_p'] * 1000) / 1000;
+  // Réglages de génération adaptés à CHAQUE modèle, pris à la source (rien d'écrit à la main pour un modèle) :
+  // 1. le fichier GGUF (clés general.sampling.*) ; 2. les paramètres d'un modèle au format Ollama ;
+  // 3. le generation_config.json officiel du modèle d'origine sur Hugging Face (lu une fois, gardé en cache) ;
+  // 4. sinon une valeur sage pour les modèles qui réfléchissent, au lieu des valeurs génériques de llama-server (0,8).
+  const SAMPLING_DEFAULT = { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0 };
+  const SAMPLING_DEFAULT_SRC = 'réglage par défaut de NyroxDebrid';
+  const samplingFile = path.join(path.dirname(o.llamaDir), 'reglages-modeles.json');
+  let samplingDisk = null; const samplingMem = new Map();
+  const r2 = (v, d = 100) => Math.round(v * d) / d;
+  const pick = (t, p, k, m) => { const s = {}; if (+t >= 0 && t !== null && t !== undefined && t !== '') s.temperature = r2(+t); if (p != null && +p > 0) s.top_p = r2(+p); if (k != null && +k > 0) s.top_k = Math.round(+k); if (m != null && +m >= 0) s.min_p = r2(+m, 1000); return s.temperature !== undefined ? s : null; };
+  async function hfJson(url) {
+    try { const r = await fetch(url, { headers: { 'User-Agent': 'NyroxDebrid' }, redirect: 'follow', signal: AbortSignal.timeout(6000) }); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+  // dépôts Hugging Face à essayer : modèle d'origine noté dans le GGUF, puis le dépôt GGUF lui-même ; chaque dépôt sans
+  // generation_config renvoie vers son propre modèle de base (fiche du dépôt), sur deux niveaux au plus
+  async function fromHf(entry, meta) {
+    const repos = [];
+    for (let i = 0; i < (+meta['general.base_model.count'] || 0); i++) {
+      const u = String(meta[`general.base_model.${i}.repo_url`] || ''), m = /huggingface\.co\/([\w.-]+\/[\w.-]+)/.exec(u);
+      if (m) repos.push(m[1]);
+    }
+    const hf = /^hf\.co\/([\w.-]+\/[\w.-]+)/i.exec(entry.name || ''); if (hf) repos.push(hf[1]);
+    const seen = new Set();
+    for (let depth = 0; depth < 3 && repos.length; depth++) {
+      const next = [];
+      for (const repo of repos.splice(0)) {
+        if (seen.has(repo)) continue; seen.add(repo);
+        const g = await hfJson(`https://huggingface.co/${repo}/resolve/main/generation_config.json`);
+        const s = g && pick(g.temperature, g.top_p, g.top_k, g.min_p);
+        if (s) return { ...s, source: `generation_config.json de ${repo}` };
+        const info = await hfJson(`https://huggingface.co/api/models/${repo}`);
+        const base = info && info.cardData && info.cardData.base_model;
+        for (const b of [].concat(base || [])) if (/^[\w.-]+\/[\w.-]+$/.test(b)) next.push(b);
+      }
+      repos.push(...next);
+    }
+    return null;
+  }
+  async function samplingOf(entry) {
+    if (!entry) return {};
+    const key = `${entry.name}|${entry.digest || entry.size || ''}`;
+    if (samplingMem.has(key)) return samplingMem.get(key);
+    if (!samplingDisk) { try { samplingDisk = JSON.parse(await fs.promises.readFile(samplingFile, 'utf8')); } catch { samplingDisk = {}; } }
+    let s = samplingDisk[key] || null;
+    if (!s) {
+      let meta = {}; try { meta = readGguf(entry.model) || {}; } catch {}
+      s = pick(meta['general.sampling.temp'], meta['general.sampling.top_p'], meta['general.sampling.top_k'], meta['general.sampling.min_p']);
+      if (s) s.source = 'fichier du modèle';
+      if (!s && entry.params) { try { const pj = JSON.parse(await fs.promises.readFile(entry.params, 'utf8')); s = pick(pj.temperature, pj.top_p, pj.top_k, pj.min_p); if (s) s.source = 'paramètres Ollama'; } catch {} }
+      if (!s) s = await fromHf(entry, meta);
+      if (s) { samplingDisk[key] = s; fs.promises.writeFile(samplingFile, JSON.stringify(samplingDisk, null, 1)).catch(() => {}); }
+      else s = { ...SAMPLING_DEFAULT, source: SAMPLING_DEFAULT_SRC }; // pas gardé : nouvel essai au prochain lancement
+    }
+    samplingMem.set(key, s);
     return s;
   }
-  function chatBody(j, entry) {
+  function chatBody(j, entry, own = {}) {
     const op = j.options || {};
     // return_progress : avancement de la lecture du prompt envoyé pendant le flux (moniteur de performances en direct)
     const b = { messages: toOpenAI(j.messages || []), stream: true, stream_options: { include_usage: true }, timings_per_token: false, return_progress: true };
     if (j.tools && j.tools.length) b.tools = j.tools;
-    const own = entry ? sampling(entry) : {};
-    Object.assign(b, own);
+    const { source, ...vals } = own; Object.assign(b, vals);
     // sampling_fallback : réglages proposés par NyroxDebrid (réflexion approfondie), appliqués seulement si le modèle n'a pas
     // les siens ; forcer une température basse à un modèle réglé autrement (Qwen : 1,0) dégrade son raisonnement
-    const soft = op.sampling_fallback && own.temperature !== undefined;
+    const soft = op.sampling_fallback && own.temperature !== undefined && own.source !== SAMPLING_DEFAULT_SRC;
     if (op.temperature !== undefined && !soft) b.temperature = op.temperature;
     if (op.top_p !== undefined && !soft) b.top_p = op.top_p;
     if (op.num_predict) b.max_tokens = op.num_predict;
@@ -532,7 +578,7 @@ Start-Sleep -Seconds 10 }`;
       }
       return null;
     };
-    const body = chatBody(j, cur && cur.entry);
+    const body = chatBody(j, cur && cur.entry, cur ? await samplingOf(cur.entry) : {});
     const err = await pass(body);
     if (err) return send(res, err.status, { error: err.error });
     // réflexion sans réponse (fréquent chez les petits modèles après le résultat d'un outil) :
@@ -694,7 +740,7 @@ Start-Sleep -Seconds 10 }`;
     loaded: () => cur && { name: cur.name, ctx: cur.ctx, ramCap: cur.ramCap },
     catalog, find,
     checkSplit: async (name) => { const e = find(name); return e ? tensorOk(e).catch(() => false) : false; },
-    _test: { parseGguf, readGguf, toOpenAI, QUANT_RE, planPull },
+    _test: { parseGguf, readGguf, toOpenAI, QUANT_RE, planPull, samplingOf },
   };
 };
 
