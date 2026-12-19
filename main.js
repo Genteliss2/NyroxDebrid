@@ -1374,6 +1374,12 @@ const { Moteur, setDesktop } = require('./moteur.js');
 setDesktop(app.getPath('desktop'));
 
 ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, resume, ephemeral, local }) => {
+  // Synchro en direct : une session déjà ouverte ailleurs (PC ou iPhone) partage son moteur, chaque onglet reçoit tout
+  // shortcut: l'onglet rattaché garde le modèle de l'onglet qui a ouvert la session ; une demande d'autorisation reste affichée sur l'autre écran une fois répondue
+  if (resume) {
+    const live = [...chats.values()].find(c => c.sessionId === resume && c.tabs && c.dev === devOf(_e) && !c.closed && c !== chats.get(tabId)); // pas son propre moteur (changement de modèle)
+    if (live) { stopChat(tabId); live.tabs.add(tabId); chats.set(tabId, live); return { ok: true, localCtx: live.ctx, shared: true }; }
+  }
   const dev = devOf(_e), guest = !!(_e && _e.guest);
   if (guest) {
     // invité : seulement ses sessions rapides ou une session éphémère ; jamais « Sans restriction »
@@ -1400,27 +1406,32 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
       describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
     });
   } catch (e) { return { ok: false, error: e.message }; }
-  chats.set(tabId, m);
+  chats.set(tabId, m); m.tabs = new Set([tabId]); m.dev = dev; m.ctx = plan.ctx;
   // les événements d'un moteur remplacé (changement de modèle, nouvelle conversation) sont ignorés
-  const current = () => chats.get(tabId) === m;
+  const live = () => [...m.tabs].filter(t => chats.get(t) === m);
   m.on('event', (msg) => {
-    if (!current()) return;
-    send('chat:event', tabId, msg);
+    for (const t of live()) send('chat:event', t, msg);
     if (msg && msg.type === 'result') sendDev(dev, 'sessions:changed', cwd); // fin de réponse : la conversation est enregistrée
   });
-  m.on('exit', (code) => { if (current()) { chats.delete(tabId); send('chat:exit', tabId, code); } });
+  m.on('exit', (code) => { for (const t of live()) { chats.delete(t); send('chat:exit', t, code); } });
   writeChat(tabId, { type: 'control_request', request_id: `init-${tabId}`, request: { subtype: 'initialize' } });
   return { ok: true, localCtx: plan.ctx };
 });
 
 function writeChat(tabId, obj) {
   const c = chats.get(tabId);
-  return c ? c.write(obj) : false;
+  if (!c) return false;
+  if (obj && obj.type === 'user' && c.tabs) { // les autres écrans de la session voient le message tout de suite
+    for (const t of c.tabs) if (t !== tabId && chats.get(t) === c) send('chat:event', t, { type: 'mirror_user', message: obj.message });
+    sendDev(c.dev, 'sessions:changed', null); // nouvelle session : apparaît aussitôt dans l'historique des autres écrans
+  }
+  return c.write(obj);
 }
 function stopChat(tabId) {
   const c = chats.get(tabId);
   if (!c) return;
   chats.delete(tabId);
+  if (c.tabs) { c.tabs.delete(tabId); if ([...c.tabs].some(t => chats.get(t) === c)) return; } // encore ouverte sur un autre écran
   try { c.stop(); } catch {}
 }
 ipcMain.handle('chat:send', (_e, tabId, obj) => writeChat(tabId, obj));
@@ -1647,6 +1658,7 @@ ipcMain.handle('sessions:delete', (_e, cwd, id) => {
     const others = (() => { try { return fs.readdirSync(pdir).some(f => f.endsWith('.jsonl')); } catch { return false; } })();
     if (!others) { folderRemoved = rm(cwd); rm(pdir); }
   }
+  sendDev(devOf(_e), 'session:deleted', id); sendDev(devOf(_e), 'sessions:changed', cwd); // les autres écrans la retirent aussitôt
   return { ok: errors.length === 0, errors, folderRemoved };
 });
 

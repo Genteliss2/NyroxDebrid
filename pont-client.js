@@ -92,6 +92,7 @@
     },
     onConfigChanged: on('config:changed'),
     onSessionsChanged: on('sessions:changed'),
+    onSessionDeleted: on('session:deleted'),
     onCommand: on('app:command'), onHotkey: on('app:hotkey'),
   };
 

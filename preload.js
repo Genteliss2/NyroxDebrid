@@ -110,6 +110,7 @@ contextBridge.exposeInMainWorld('api', {
   onMobileChanged: on('mobile:changed'),
   onConfigChanged: on('config:changed'),
   onSessionsChanged: on('sessions:changed'),
+  onSessionDeleted: on('session:deleted'),
   onCommand: on('app:command'),
   onHotkey: on('app:hotkey'),
   // mise à jour appliquée : bouton « Relancer »

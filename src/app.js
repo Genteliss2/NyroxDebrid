@@ -2160,6 +2160,13 @@ function onEvent(tab, m) {
       if (card) permDone(tab, card, 'Demande annulée');
       break;
     }
+    case 'mirror_user': { // message envoyé depuis un autre écran (PC ou iPhone) ouvert sur la même session
+      const c = (m.message && m.message.content) || [];
+      const txt = c.filter(b => b.type === 'text' && !/^\[(Document joint|Image|.*— tu ne la vois pas)/.test(b.text)).map(b => b.text).join('\n\n');
+      addUserMsg(tab, txt, c.filter(b => b.type === 'image').map(b => `data:${b.source.media_type};base64,${b.source.data}`));
+      tab.hasMessages = true; tab.queued++; tab.turnStart = Date.now(); showTyping(tab);
+      break;
+    }
     case 'system':
       if (m.subtype === 'init') {
         const first = !tab.sessionId || tab.sessionId !== m.session_id;
@@ -3108,6 +3115,8 @@ function setupSettings() {
   // une conversation créée ou renommée sur un autre appareil (PC ↔ iPhone) apparaît tout de suite dans l'historique
   let histTimer = null;
   if (api.onSessionsChanged) api.onSessionsChanged(() => { clearTimeout(histTimer); histTimer = setTimeout(loadHistory, 400); });
+  // session supprimée sur un autre écran : ses onglets ouverts ici se ferment
+  if (api.onSessionDeleted) api.onSessionDeleted((id) => { for (const t of S.tabs.filter(x => x.sessionId === id)) closeTab(t); });
 }
 // petit son (sans fichier) quand l'IA a besoin de vous ou a terminé
 let audioCtx = null;
