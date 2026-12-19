@@ -1131,7 +1131,9 @@ ipcMain.handle('models:move', async (_e, name) => {
 // <données>\appareils\<appareil>\sessions et ...\conversations. Le PC garde <données>\sessions et <données>\conversations.
 const DEVICES_ROOT = path.join(DATA_ROOT, 'appareils');
 const safeDev = (d) => (typeof d === 'string' && /^[a-zA-Z0-9_-]{4,40}$/.test(d)) ? d : null;
-const devOf = (e) => (e && e.device) ? safeDev(e.device) : null; // appareil à l'origine d'un appel (null = fenêtre du PC)
+// appareil à l'origine d'un appel : seul un invité a ses propres sessions ; un appareil propriétaire voit et utilise
+// exactement les mêmes sessions, historique et dossiers que la fenêtre du PC (null)
+const devOf = (e) => (e && e.device && e.guest) ? safeDev(e.device) : null;
 const sessionsDir = (dev) => safeDev(dev) ? path.join(DEVICES_ROOT, dev, 'sessions') : SESSIONS_DIR;
 const convRoot = (dev) => safeDev(dev) ? path.join(DEVICES_ROOT, dev, 'conversations') : CONV_ROOT;
 const under = (p, root) => path.resolve(p).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep);
@@ -1362,8 +1364,9 @@ function send(channel, ...args) {
 
 // Envoi à une seule interface : la fenêtre du PC (dev = null) ou un appareil appairé
 function sendDev(dev, channel, ...args) {
-  if (dev) pont.toDevice(dev, channel, args);
-  else if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+  if (dev) return pont.toDevice(dev, channel, args);
+  if (win && !win.isDestroyed()) win.webContents.send(channel, ...args);
+  pont.toOwners(channel, args); // le PC et ses téléphones propriétaires partagent tout
 }
 
 // ---------- Compagnon iPhone (pont-mobile.js) ----------

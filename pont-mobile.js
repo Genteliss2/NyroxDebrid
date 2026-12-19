@@ -87,6 +87,8 @@ function broadcast(channel, args) {
   if (!server || TAB_CHANNELS.has(channel) || NO_BROADCAST.has(channel)) return;
   for (const c of clients.values()) if (!(c.guest && GUEST_NO_BROADCAST.has(channel))) push(c, channel, args);
 }
+// Événement pour tous les appareils propriétaires (ils partagent les sessions du PC)
+function toOwners(channel, args) { for (const c of clients.values()) if (!c.guest) push(c, channel, args); }
 // Événement pour un seul appareil (ex. son historique a changé)
 function toDevice(dev, channel, args) {
   for (const c of clients.values()) if (c.dev === dev) push(c, channel, args);
@@ -438,4 +440,4 @@ function serveIndex(res, file) {
   });
 }
 
-module.exports = { capture, init, start, stop, tailscaleInfo, route, broadcast, toDevice, removeDevice, setRole, status, newCode, forgetDevices, PORT };
+module.exports = { capture, init, start, stop, tailscaleInfo, toOwners, route, broadcast, toDevice, removeDevice, setRole, status, newCode, forgetDevices, PORT };
