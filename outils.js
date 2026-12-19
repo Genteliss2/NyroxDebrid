@@ -20,6 +20,7 @@ const CATALOG = [
     ],
     args: (f) => ['--diffusion-model', f('flux1-schnell-Q4_0.gguf'), '--vae', f('ae.safetensors'), '--clip_l', f('clip_l.safetensors'),
       '--t5xxl', f('t5xxl-Q4_K.gguf'), '--cfg-scale', '1', '--sampling-method', 'euler', '--steps', '4'],
+    need: { diffusion: 7.5, te: 3.5 }, // Gio de mémoire graphique (modèle de dessin, lecture du texte), mesurés sur les fichiers
   },
   {
     id: 'image-sdxl', kind: 'image', name: 'Stable Diffusion XL', by: 'Stability AI', license: 'CreativeML OpenRAIL++-M', sizeGB: 7.3,
@@ -30,6 +31,7 @@ const CATALOG = [
       ['sdxl_vae.safetensors', `${HF}/madebyollin/sdxl-vae-fp16-fix/resolve/main/sdxl_vae.safetensors`], // VAE corrigé (MIT)
     ],
     args: (f) => ['-m', f('sd_xl_base_1.0.safetensors'), '--vae', f('sdxl_vae.safetensors'), '--cfg-scale', '7', '--sampling-method', 'euler_a', '--steps', '25'],
+    need: { diffusion: 5.5, te: 1.8 },
   },
 ];
 const ENGINE_MB = 33; // stable-diffusion.cpp, version Vulkan
@@ -114,11 +116,36 @@ module.exports = function createOutils({ dir }) {
 
   // Génération d'image avec le premier outil d'image installé (FLUX d'abord)
   const imageTool = () => CATALOG.find(t => t.kind === 'image' && installed(t) && fs.existsSync(engineExe)) || null;
-  function generate({ prompt, out, width = 1024, height = 1024, signal }) {
+  // ---------- Auto-optimisation de la génération d'images ----------
+  // Répartit le travail selon les cartes graphiques de CE PC (rien de propre à un modèle) : modèle de dessin sur la plus
+  // grosse carte (ou sur deux si elle est trop petite), lecture du texte sur une autre carte ou le processeur, et toujours
+  // 1 Gio de mémoire graphique laissé libre pour que Windows ne fige pas.
+  let devCache = null;
+  const listDevices = () => devCache || (devCache = new Promise((res) => execFile(engineExe, ['--list-devices'], { cwd: engineDir, windowsHide: true, timeout: 20000 },
+    (e, so) => res(String(so || '').split(/\r?\n/).map(l => l.split('\t')).filter(([n, d]) => n && d && !/^CPU$/i.test(n.trim())).map(([n, d]) => ({ name: n.trim(), desc: d.trim() }))))));
+  async function tuneArgs(t, hw) {
+    const need = t.need || { diffusion: 8, te: 3 };
+    const cores = Math.max(1, Math.floor(require('os').cpus().length / 2)); // cœurs physiques (sans hyperthreading)
+    const vramOf = (d) => { const g = ((hw && hw.gpus) || []).find(x => d.desc.toLowerCase().includes(x.name.replace(/^NVIDIA (GeForce )?/i, '').toLowerCase())); return g ? g.vramGB : 0; };
+    const gpus = (await listDevices()).map(d => ({ ...d, vram: vramOf(d) })).sort((a, b) => b.vram - a.vram);
+    const a = ['-t', String(cores), '--flash-attn', 'auto'];
+    if (!gpus.length) return [...a, '--backend', 'cpu'];
+    a.push('--max-vram', '-1');
+    const [g0, g1] = gpus, free0 = g0.vram - 1;
+    let diffusion = g0.name, te = 'cpu';
+    if (g1 && free0 < need.diffusion && free0 + g1.vram - 1 >= need.diffusion) diffusion = `${g0.name}&${g1.name}`; // modèle trop gros : partagé
+    else if (g1 && g1.vram - 1 >= need.te) te = g1.name; // seconde carte : lecture du texte
+    else if (free0 >= need.diffusion + need.te) te = g0.name; // une seule grande carte : tout dessus
+    a.push('--backend', `diffusion=${diffusion},te=${te},vae=${g0.name}`);
+    if (!g0.vram || free0 < need.diffusion) a.push('--offload-to-cpu'); // mémoire trop juste : chargé à la demande
+    if (!g0.vram || g0.vram < 10) a.push('--vae-tiling');
+    return a;
+  }
+  async function generate({ prompt, out, width = 1024, height = 1024, signal, hw }) {
     const t = imageTool();
     if (!t) return Promise.reject(new Error("aucun outil d'image installé (bouton « Outils »)"));
     const f = (name) => path.join(toolDir(t), name);
-    const args = [...t.args(f), '-p', String(prompt), '-W', String(width), '-H', String(height), '-o', out, '-s', '-1'];
+    const args = [...t.args(f), ...(await tuneArgs(t, hw)), '-p', String(prompt), '-W', String(width), '-H', String(height), '-o', out, '-s', '-1'];
     return new Promise((res, rej) => {
       const c = spawn(engineExe, args, { cwd: engineDir, windowsHide: true });
       let tail = '';
@@ -132,6 +159,6 @@ module.exports = function createOutils({ dir }) {
   }
   // message d'erreur : les lignes « [E] » du moteur, sinon les dernières lignes
   const errLines = (t) => { const l = t.trim().split(/\r?\n/); const e = l.filter(x => /^\[E\]|error|failed/i.test(x)); return (e.length ? e : l).slice(-2).join(' ').replace(/\s*---\s*\S+:\d+/g, ''); };
-  return { list, install, cancel, remove, imageTool, generate };
+  return { list, install, cancel, remove, imageTool, generate, _tuneArgs: tuneArgs };
 };
 module.exports.CATALOG = CATALOG;

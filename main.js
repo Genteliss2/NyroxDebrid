@@ -1451,7 +1451,7 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
       systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)), sandbox, // l'IA ne sait pas d'où on lui écrit (PC ou iPhone) : elle agit comme si l'utilisateur était au PC
       fichiers, canSee: hasVision, thinkLevel: () => config.thinkLevel || 'normal',
       captureEcran: guest ? null : captureEcran,
-      genererImage: !guest && outils.imageTool() ? (a) => outils.generate(a) : null, // outil proposé seulement s'il est installé
+      genererImage: !guest && outils.imageTool() ? async (a) => outils.generate({ ...a, hw: await detectHardware() }) : null, // outil proposé seulement s'il est installé
       describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
     });
   } catch (e) { return { ok: false, error: e.message }; }

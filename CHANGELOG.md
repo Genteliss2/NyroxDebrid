@@ -2,6 +2,21 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.0] — 2026-12-19
+### Added
+- **Live sync between the PC and the iPhone companion**: a session open on several screens shares one AI engine, so
+  messages, thinking and replies appear live on every screen; new and deleted sessions update everywhere at once.
+- **Screenshot tool for the AI** (`capture_ecran`): the whole screen, one window (by its title), an area, or the list of
+  open windows and screens. The screenshot is shown in the chat (not saved), and the AI looks at it to do what you asked.
+- Image generation: an animated blurred preview while the image is being created.
+### Changed
+- Generated images are shown in the chat and **no longer saved on the PC**: a **Save** button lets you keep them.
+- Recommended model: always a **MoE** model suited to the hardware, favouring prompt reading speed — the largest one
+  that fits entirely in the graphics memory, otherwise a light MoE whose experts go to RAM.
+- Image generation auto-optimization: work spread over the graphics cards of the PC (drawing model on the largest card,
+  or on two if it is too small; text encoder on a second card or the processor), 1 GB of graphics memory always kept
+  free so Windows doesn't freeze, lighter settings on small cards.
+
 ## [2.4.3] — 2026-12-19
 ### Changed
 - The AI no longer receives any information about the device you write from (PC or iPhone): it works as if you were at the PC.
