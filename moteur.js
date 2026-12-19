@@ -43,7 +43,7 @@ const TOOLS = [
     { mode: S('ecran, fenetre, zone ou liste (ecran par défaut)'), ecran: S('Numéro de l\'écran (1 = principal) pour les modes ecran et zone'), fenetre: S('Partie du titre de la fenêtre (mode fenetre)'), zone: S('Mode zone : « x,y,largeur,hauteur » en pixels de l\'écran, depuis le coin haut gauche') }, []),
   fn('generer_image', 'Génère une image (PNG) à partir d\'une description, sur la carte graphique de cet ordinateur, avec l\'outil d\'image installé dans NyroxDebrid. Compte en général de 1 à 3 minutes. L\'image s\'affiche directement dans la conversation ; elle n\'est pas enregistrée sur l\'ordinateur (l\'utilisateur l\'enregistre lui-même s\'il le souhaite).',
     { prompt: S('Description de l\'image à générer, en anglais de préférence pour de meilleurs résultats'), taille: S('Taille : 1024x1024 par défaut, ou 1024x768, 768x1024, etc. (multiples de 64)') }, ['prompt']),
-  fn('memoire_chercher', 'Cherche dans ta mémoire persistante (notes gardées d\'une session à l\'autre) : projets, savoirs, erreurs passées, préférences. Renvoie les notes les plus proches avec leur identifiant.',
+  fn('memoire_chercher', 'Cherche dans ta mémoire persistante (notes gardées d\'une session à l\'autre) : projets, savoirs, erreurs passées, préférences. Renvoie les notes les plus proches avec leur identifiant. L\'utilisateur doit accepter chaque recherche : ne l\'utilise que si la demande porte sur un projet ou un sujet déjà travaillé ensemble.',
     { requete: S('Mots-clés ou question, par exemple le nom d\'un projet ou d\'un outil') }, ['requete']),
   fn('memoire_noter', 'Propose une note à garder dans ta mémoire persistante (l\'utilisateur la valide). Une note = une idée courte et durable. Pour corriger ou compléter une note existante, donne son identifiant dans remplace.',
     { type: S('erreur (erreur faite et comment l\'éviter), preference (préférence de l\'utilisateur), projet (info durable sur un projet/programme) ou savoir (fait utile sur l\'ordinateur ou un outil)'),
@@ -56,6 +56,7 @@ const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'lire_fichier', 'memoire_cher
 const MEM_TOOLS = new Set(['memoire_chercher', 'memoire_noter', 'memoire_oublier']);
 const MEM_WRITE = new Set(['memoire_noter', 'memoire_oublier']);
 const MEM_REASON = '🧠 L’IA veut modifier sa mémoire : elle s’en souviendra dans toutes les prochaines sessions. Ton accord est demandé à chaque fois.';
+const MEM_READ_REASON = '🧠 L’IA veut consulter sa mémoire pour cette demande. Ton accord est demandé à chaque fois.';
 const EDITS = new Set(['Write', 'Edit']);
 
 // ---------- Garde-fous (toujours actifs, quel que soit le mode, même « Sans restriction ») ----------
@@ -369,7 +370,6 @@ class Moteur extends EventEmitter {
       if (MEM_WRITE.has(n) && opts.ephemeral) return false;
       return true;
     });
-    this.recalled = new Set(); // notes déjà rappelées pendant cette session (identifiants)
     this.ready = this.load();
   }
   emitEv(obj) { if (!this.closed) this.emit('event', obj); }
@@ -465,15 +465,6 @@ class Moteur extends EventEmitter {
       this.items = [];
       if (this.file) await fsp.appendFile(this.file, JSON.stringify({ type: 'clear', sessionId: this.sessionId, timestamp: new Date().toISOString() }) + '\n').catch(() => {}); this.emitEv({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', post_tokens: 0 } }); return { text: '' }; }
     await this.save({ type: 'user', message: { role: 'user', content: message.content } });
-    // souvenirs liés à cette demande : ajoutés aux instructions et signalés discrètement à l'interface
-    if (this.o.memoire && text) {
-      try {
-        const got = this.o.memoire.recall(text, this.recalled);
-        for (const n of got) this.recalled.add(n.id);
-        while (this.recalled.size > 12) this.recalled.delete(this.recalled.values().next().value);
-        if (got.length) this.emitEv({ type: 'system', subtype: 'memory_recall', notes: got.map(n => ({ id: n.id, type: n.type, sujet: n.sujet, texte: n.texte })) });
-      } catch {}
-    }
     let steps = 0, last = '', retried = false, compactedAt = null;
     // après une note écrite ou retirée de la mémoire, l'étape suivante n'a rien à réfléchir : réponse directe (plus rapide)
     let noThink = false;
@@ -597,8 +588,8 @@ class Moteur extends EventEmitter {
     const m = this.o.memoire;
     if (!m) return '';
     try {
-      const recalled = [...this.recalled].map(id => m.get(id)).filter(Boolean);
-      return m.prompt(recalled, this.tools.some(t => t.function.name === 'memoire_noter'));
+      // texte fixe : des instructions qui changent à chaque message obligent le moteur à relire toute la conversation
+      return m.prompt(this.tools.some(t => t.function.name === 'memoire_noter'));
     } catch { return ''; }
   }
 
@@ -621,7 +612,7 @@ class Moteur extends EventEmitter {
       this.emitEv(this.asking.set(request_id, { type: 'control_request', request_id, request: {
         subtype: 'can_use_tool', tool_name: name, input,
         description: name === 'PowerShell' ? input.description : undefined,
-        decision_reason: sensitive ? '🛡 ' + (typeof sensitive === 'string' ? sensitive : SENSITIVE) : memory ? MEM_REASON : undefined,
+        decision_reason: sensitive ? '🛡 ' + (typeof sensitive === 'string' ? sensitive : SENSITIVE) : memory ? (typeof memory === 'string' ? memory : MEM_REASON) : undefined,
         // dossier sensible ou mémoire : jamais de « Toujours autoriser », chaque action est approuvée une par une
         permission_suggestions: sensitive || memory ? [] : EDITS.has(name) ? [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] : [{ type: 'addRules', rules: [{ toolName: name }], behavior: 'allow', destination: 'session' }],
       } }).get(request_id));
@@ -646,8 +637,9 @@ class Moteur extends EventEmitter {
       || (name === 'PowerShell' && commandSensitive(input.command)) || (name === 'PowerShell' && OPAQUE.test(String(input.command || '')) && OPAQUE_REASON);
     if (this.mode === 'plan' && !READ_ONLY.has(name)) return { content: "Mode « plan » : aucune modification n'est permise. Présente ton plan à l'utilisateur.", is_error: true };
     // mémoire : note vérifiée (doublon, secret, taille…) avant de déranger l'utilisateur, puis validée par lui à chaque fois
-    const memory = MEM_WRITE.has(name);
-    if (memory) {
+    // mémoire : lue seulement à la demande de l'IA, avec l'accord de l'utilisateur à chaque fois (jamais de rappel automatique)
+    const memory = MEM_WRITE.has(name) ? MEM_REASON : name === 'memoire_chercher' ? MEM_READ_REASON : null;
+    if (MEM_WRITE.has(name)) {
       const m = this.o.memoire;
       const err = name === 'memoire_noter' ? m.check(input) : !m.get(String(input.id || '')) ? `Aucune note avec l'identifiant « ${input.id} » : utilise memoire_chercher.` : null;
       if (err) return { content: err, is_error: true };

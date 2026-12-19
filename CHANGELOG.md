@@ -2,6 +2,14 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.2] — 2026-12-19
+### Changed
+- Memory is no longer recalled automatically: the AI reads it only when it asks to (`memoire_chercher`), and you accept
+  each lookup. Notes unrelated to the request no longer show up in answers.
+### Fixed
+- Slow replies: the AI instructions changed with every message (recalled memories), forcing the engine to re-read the
+  whole conversation each time. They now stay the same, so the conversation already read is reused.
+
 ## [2.5.1] — 2026-12-19
 ### Changed
 - Generated images and screenshots are kept in the session (in the app's own files) and shown again when the session

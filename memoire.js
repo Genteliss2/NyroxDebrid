@@ -13,11 +13,8 @@ const TYPES = {
   projet: 'Projets et programmes',
   savoir: 'Savoirs utiles',
 };
-const CORE = ['erreur', 'preference'];
 const MAX_NOTES = 120;
 const MAX_LEN = 5000; // caractères par note (saisie, validation et stockage)
-const CORE_BUDGET = 3500;   // caractères du socle donné à chaque échange
-const RECALL_MIN = 2.4;     // score minimal pour qu'une note soit rappelée automatiquement
 
 const STOP = new Set(('les des une est sont pour par sur dans avec cette ces qui que quoi quand comme mais plus pas tout tous toute ' +
   'faire fait fais peux peut veux veut dois doit etre avoir elle ils nous vous leur leurs mon mes ton tes son ses notre votre ' +
@@ -129,34 +126,16 @@ class Memoire {
     this.touch(r);
     return r;
   }
-  // Notes de projets / savoirs à rappeler pour la demande en cours (hors socle, hors notes déjà rappelées)
-  recall(query, exclude, max = 4) {
-    const pool = this.list().filter(n => !CORE.includes(n.type) && !exclude.has(n.id));
-    const r = this.rank(query, pool).filter(x => x.s >= RECALL_MIN).slice(0, max).map(x => x.n);
-    this.touch(r);
-    return r;
-  }
 
   // Bloc ajouté aux instructions de l'IA à chaque échange
-  prompt(recalled, canWrite) {
-    const notes = this.list();
-    const line = (n) => `- [${n.id}] ${n.sujet ? n.sujet + ' : ' : ''}${n.texte}`;
-    const parts = ['', '', '# Mémoire de NyroxDebrid (persistante d\'une session à l\'autre)'];
-    let budget = CORE_BUDGET;
-    for (const t of CORE) {
-      const list = notes.filter(n => n.type === t).sort((a, b) => (b.utilisations || 0) - (a.utilisations || 0) || String(b.maj).localeCompare(String(a.maj)));
-      if (!list.length) continue;
-      parts.push(`## ${TYPES[t]}`);
-      for (const n of list) { const l = line(n); if (budget - l.length < 0) { parts.push('- (… d\'autres notes : utilise memoire_chercher)'); break; } budget -= l.length; parts.push(l); }
-    }
-    const subjects = new Map();
-    for (const n of notes) if (!CORE.includes(n.type)) { const k = n.sujet || TYPES[n.type]; subjects.set(k, (subjects.get(k) || 0) + 1); }
-    if (subjects.size) parts.push(`Autres notes disponibles (memoire_chercher pour les lire) : ${[...subjects].map(([k, c]) => `${k} (${c})`).join(', ')}.`);
-    if (!notes.length) parts.push('La mémoire est vide pour l\'instant.');
-    if (recalled.length) { parts.push('## Souvenirs liés à la demande en cours'); for (const n of recalled) parts.push(line(n)); }
-    parts.push('', 'Comment utiliser ta mémoire :',
-      '- Avant de travailler sur un projet ou un programme, cherche ce que tu en sais déjà avec memoire_chercher.',
-      '- Applique les « erreurs à ne pas refaire » : elles viennent de tes propres erreurs passées.');
+  // Texte FIXE (aucune note dedans) : il ne change pas d'un message à l'autre, le moteur garde la conversation déjà lue.
+  // Les notes ne sont lues qu'avec memoire_chercher, à la demande de l'IA et avec l'accord de l'utilisateur.
+  prompt(canWrite) {
+    const parts = ['', '', '# Mémoire de NyroxDebrid (persistante d\'une session à l\'autre)',
+      'Tu as une mémoire : des notes gardées d\'une session à l\'autre (projets, préférences, erreurs passées). Elle n\'est PAS chargée ici.',
+      '- Consulte-la avec memoire_chercher seulement si la demande porte sur un projet ou un sujet déjà travaillé ensemble ; l\'utilisateur accepte chaque recherche.',
+      '- Pour une demande sans rapport (question générale, nouveau sujet), n\'y touche pas et réponds directement.',
+      '- Si tu as lu des « erreurs à ne pas refaire », applique-les : elles viennent de tes propres erreurs passées.'];
     if (canWrite) parts.push(
       '- Quand l\'utilisateur te corrige, ou quand tu fais une erreur puis la répares, propose une note « erreur » avec memoire_noter :',
       '  ce qui s\'est mal passé et comment bien faire la prochaine fois, en une ou deux phrases.',
