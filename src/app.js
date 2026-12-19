@@ -1951,12 +1951,35 @@ function createToolCard(tab, id, name, parentBody) {
   (parentBody || groupBody(tab)).appendChild(el);
   const card = { id, name, el, head, chev, sum, st, inSec, subSec, outSec, input: null, done: false };
   tab.tools.set(id, card);
+  if (name === 'generer_image') card.gen = genPlaceholder(el);
   scrollBottom(tab);
   return card;
+}
+// ---------- Image générée par l'IA ----------
+// Pendant la génération : aperçu flou animé, purement décoratif. Ensuite l'image, montrée sans être enregistrée sur le PC.
+function genPlaceholder(el) {
+  const box = h('div', 'gen-img loading');
+  box.append(h('div', 'gen-blobs'), h('div', 'gen-shine'), h('span', 'gen-label', 'Création de l’image…'));
+  el.after(box);
+  return box;
+}
+function genShow(tab, m) {
+  const card = tab.tools.get(m.tool_use_id), url = `data:${m.mime};base64,${m.data}`;
+  let box = card && card.gen;
+  if (!box) { box = h('div', 'gen-img'); groupBody(tab).appendChild(box); }
+  const img = new Image(); img.alt = 'Image générée';
+  img.onload = () => {
+    box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; box.innerHTML = '';
+    const save = h('a', 'lib-btn ghost2 gen-save', 'Enregistrer'); save.href = url; save.download = `image-${Date.now()}.png`;
+    box.append(img, save); box.classList.add('shown');
+    scrollBottom(tab);
+  };
+  img.src = url;
 }
 function setToolInput(tab, card, input) {
   if (!input || card.input) return;
   card.input = input;
+  if (card.gen) { const [w, hh] = String(input.taille || '').split('x').map(Number); if (w && hh) card.gen.style.aspectRatio = `${w} / ${hh}`; }
   card.sum.textContent = toolSummary(tab, card.name, input);
   card.sum.title = card.sum.textContent;
   card.inSec.innerHTML = '';
@@ -2002,6 +2025,7 @@ function setToolResult(tab, card, block, structured) {
   if (!card || card.done) return;
   card.done = true;
   const isErr = !!block.is_error;
+  if (isErr && card.gen) { card.gen.remove(); card.gen = null; }
   card.el.classList.add(isErr ? 'err' : 'ok');
   card.st.innerHTML = ''; card.st.appendChild(svg(isErr ? 'x' : 'check'));
   if (card.prog) {
@@ -2184,7 +2208,8 @@ function onEvent(tab, m) {
       else if (m.subtype === 'memory_recall') {
         const l = sysLine(tab, `🧠 ${m.notes.length === 1 ? 'Un souvenir rappelé' : m.notes.length + ' souvenirs rappelés'} : ${m.notes.map(n => n.sujet || MEM_LABEL[n.type]).filter((v, k, a) => a.indexOf(v) === k).join(', ')}`);
         l.classList.add('mem-sys'); l.title = m.notes.map(n => '• ' + n.texte).join('\n');
-      } else if (m.subtype === 'memory_saved') {
+      } else if (m.subtype === 'image_generated') genShow(tab, m);
+      else if (m.subtype === 'memory_saved') {
         const l = sysLine(tab, m.removed ? `🧠 Oublié : « ${m.note.texte} »` : `🧠 ${m.replaced ? 'Souvenir mis à jour' : 'Retenu'} : « ${m.note.texte} »`);
         l.classList.add('mem-sys');
         if (memOpen()) loadMem();

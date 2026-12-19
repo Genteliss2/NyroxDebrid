@@ -110,7 +110,7 @@
     'Nouvelle conversation': 'New conversation', 'Nouvelle session éphémère': 'New ephemeral session', 'Session': 'Session',
     'Session rapide (nouveau dossier)': 'Quick session (new folder)', 'Sessions rapides': 'Quick sessions', 'Accueil : nouvelle session rapide': 'Home: new quick session',
     'Afficher / masquer NyroxDebrid': 'Show / hide NyroxDebrid', 'Maj': 'Shift', 'Ctrl+Maj+T': 'Ctrl+Shift+T',
-    'Copier': 'Copy', 'Copier le lien': 'Copy link', 'Enregistrer': 'Save', 'Enregistré': 'Saved', 'Envoyer': 'Send', 'Installer': 'Install',
+    'Création de l’image…': 'Creating the image…', 'Image générée': 'Generated image', 'Copier': 'Copy', 'Copier le lien': 'Copy link', 'Enregistrer': 'Save', 'Enregistré': 'Saved', 'Envoyer': 'Send', 'Installer': 'Install',
     'Installé': 'Installed', 'Utiliser': 'Use', 'Annuler': 'Cancel', 'Fermer': 'Close', 'Fermer (Échap)': 'Close (Esc)', 'Retour': 'Back',
     'Retirer': 'Remove', 'Renommer': 'Rename', 'Modifier': 'Edit', 'Supprimer': 'Delete', 'Rechercher': 'Search', 'Rafraîchir': 'Refresh',
     'Réessayer': 'Retry', 'Plus tard': 'Later', 'Demander': 'Ask', 'Tout': 'All', 'Télécharger': 'Download', 'Ouvrir un dossier': 'Open a folder',
