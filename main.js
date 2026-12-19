@@ -1,7 +1,7 @@
 // NyroxDebrid — processus principal Electron
 const {
   app, BrowserWindow, ipcMain, dialog, globalShortcut, Tray, Menu,
-  Notification, nativeImage, shell,
+  Notification, nativeImage, shell, desktopCapturer, screen,
 } = require('electron');
 // Compagnon iPhone : enregistre les gestionnaires IPC pour les rendre accessibles au téléphone (à garder ici, avant tout ipcMain.*)
 const pont = require('./pont-mobile.js');
@@ -517,6 +517,48 @@ ipcMain.handle('local:hw', async () => {
   ]);
   return out;
 });
+
+// ---------- Capture d'écran pour l'IA (outil capture_ecran) ----------
+// Écran entier, une fenêtre (par son titre) ou une zone ; image réduite à 1920 px de large au plus, en JPEG, pour l'IA
+async function captureEcran({ mode = 'ecran', ecran, fenetre, zone } = {}) {
+  const displays = screen.getAllDisplays(), prim = screen.getPrimaryDisplay().id;
+  displays.sort((a, b) => (b.id === prim) - (a.id === prim)); // 1 = écran principal
+  if (mode === 'liste') {
+    const wins = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
+    return { liste: `Écrans : ${displays.map((d, i) => `${i + 1} = ${d.size.width * d.scaleFactor}×${d.size.height * d.scaleFactor}${d.id === prim ? ' (principal)' : ''}`).join(' ; ')}\nFenêtres ouvertes :\n` +
+      wins.map(w => `- ${w.name}`).join('\n') };
+  }
+  let img, label;
+  if (mode === 'fenetre') {
+    const q = String(fenetre || '').toLowerCase().trim();
+    if (!q) throw new Error('indique une partie du titre de la fenêtre (mode « liste » pour voir les titres)');
+    const big = Math.max(...displays.map(d => Math.max(d.size.width, d.size.height) * d.scaleFactor));
+    const wins = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: big, height: big } });
+    const w = wins.find(x => x.name.toLowerCase() === q) || wins.find(x => x.name.toLowerCase().includes(q));
+    if (!w) throw new Error(`aucune fenêtre ouverte dont le titre contient « ${fenetre} » (mode « liste » pour voir les titres)`);
+    img = w.thumbnail; label = `fenêtre « ${w.name} »`;
+  } else {
+    const n = Math.min(Math.max(1, parseInt(ecran, 10) || 1), displays.length), d = displays[n - 1];
+    const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const s = srcs.find(x => String(x.display_id) === String(d.id)) || srcs[n - 1] || srcs[0];
+    if (!s) throw new Error('capture de l’écran impossible');
+    img = s.thumbnail; label = displays.length > 1 ? `écran ${n}` : 'écran entier';
+    if (mode === 'zone') {
+      const [x, y, w, h] = String(zone || '').split(/[,; ]+/).map(Number);
+      const sz = img.getSize();
+      if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) throw new Error('zone attendue : « x,y,largeur,hauteur » en pixels');
+      const r = { x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
+      r.width = Math.min(Math.round(w), sz.width - r.x); r.height = Math.min(Math.round(h), sz.height - r.y);
+      if (r.width <= 0 || r.height <= 0) throw new Error(`zone en dehors de l’écran (${sz.width}×${sz.height} pixels)`);
+      img = img.crop(r); label = `zone ${r.x},${r.y} ${r.width}×${r.height} de l’${label}`;
+    }
+  }
+  if (!img || img.isEmpty()) throw new Error('capture vide (fenêtre réduite ?)');
+  if (img.getSize().width > 1920) img = img.resize({ width: 1920, quality: 'best' });
+  const { width, height } = img.getSize();
+  return { mime: 'image/jpeg', data: img.toJPEG(85).toString('base64'), label, width, height };
+}
 
 let ensuring = null;
 // Une seule vérification/relance à la fois (les demandes suivantes attendent la précédente)
@@ -1402,6 +1444,7 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
       storeDir: projectDir(cwd, dev), allowDirs: guest ? [] : [path.dirname(IA_MA_PATH)], memoire: guest ? null : memoire,
       systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)), sandbox, // l'IA ne sait pas d'où on lui écrit (PC ou iPhone) : elle agit comme si l'utilisateur était au PC
       fichiers, canSee: hasVision, thinkLevel: () => config.thinkLevel || 'normal',
+      captureEcran: guest ? null : captureEcran,
       genererImage: !guest && outils.imageTool() ? (a) => outils.generate(a) : null, // outil proposé seulement s'il est installé
       describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
     });

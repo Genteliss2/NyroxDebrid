@@ -1967,10 +1967,10 @@ function genShow(tab, m) {
   const card = tab.tools.get(m.tool_use_id), url = `data:${m.mime};base64,${m.data}`;
   let box = card && card.gen;
   if (!box) { box = h('div', 'gen-img'); groupBody(tab).appendChild(box); }
-  const img = new Image(); img.alt = 'Image générée';
+  const img = new Image(); img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
   img.onload = () => {
     box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; box.innerHTML = '';
-    const save = h('a', 'lib-btn ghost2 gen-save', 'Enregistrer'); save.href = url; save.download = `image-${Date.now()}.png`;
+    const save = h('a', 'lib-btn ghost2 gen-save', 'Enregistrer'); save.href = url; save.download = `${m.label ? 'capture' : 'image'}-${Date.now()}.${/jpe?g/.test(m.mime) ? 'jpg' : 'png'}`;
     box.append(img, save); box.classList.add('shown');
     scrollBottom(tab);
   };
