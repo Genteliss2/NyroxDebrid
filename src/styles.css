@@ -236,14 +236,14 @@ html.mobile .side-resize { display: none; }
 .item .i-pinned { opacity: 1; }
 .item .i-pinned svg { color: var(--accent); }
 /* Éditeur IA.ma : panneau vitré centré (même famille que la bibliothèque) */
-#ia-catcher, #mem-catcher, #tools-catcher { position: fixed; inset: 0; z-index: 64; background: rgba(0,0,0,.35); backdrop-filter: blur(2px); }
-#ia-editor, #mem-panel, #tools-panel {
+#ia-catcher, #mem-catcher, #tools-catcher, #req-catcher { position: fixed; inset: 0; z-index: 64; background: rgba(0,0,0,.35); backdrop-filter: blur(2px); }
+#ia-editor, #mem-panel, #tools-panel, #req-panel {
   position: fixed; left: 50%; top: 50%; width: min(820px, calc(100vw - 40px)); height: min(680px, calc(100vh - 80px));
   transform: translate(-50%, -50%); z-index: 65; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden;
   background: var(--glass); backdrop-filter: blur(24px) saturate(170%); border: 1px solid rgba(var(--fg-rgb), .09);
   box-shadow: 0 0 0 .5px rgba(0,0,0,.6), 0 30px 90px rgba(0,0,0,.55), inset 0 1px 0 rgba(var(--fg-rgb), .06);
 }
-#ia-editor.ia-closed, #mem-panel.ia-closed, #tools-panel.ia-closed { visibility: hidden; pointer-events: none; opacity: 0; }
+#ia-editor.ia-closed, #mem-panel.ia-closed, #tools-panel.ia-closed, #req-panel.ia-closed { visibility: hidden; pointer-events: none; opacity: 0; }
 .ia-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 18px 12px 20px; }
 .ia-title { display: flex; align-items: center; gap: 12px; }
 .ia-head h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.2px; }
@@ -1120,6 +1120,11 @@ button.ghost svg { width: 15.5px; height: 15.5px; }
 .tools-btn:hover { border-color: var(--accent); transform: scale(1.03); }
 .tools-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .tools-btn svg { width: 15px; height: 15px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linejoin: round; }
+.side-top-btns { display: flex; gap: 6px; margin-bottom: 4px; }
+.side-top-btns .tools-btn { margin-bottom: 0; }
+.req-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.req-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.req-state.ok i { background: var(--green); } .req-state.warn i { background: var(--yellow); } .req-state.bad i { background: var(--red); }
 .tools-sec { margin: 6px 2px 0; font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
 .tool-card { --mc: var(--green); }
 .tool-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1147,4 +1152,4 @@ button.ghost svg { width: 15.5px; height: 15.5px; }
 .mini-dlg .dlg-extra small { display: block; margin-top: 4px; font: 12px var(--mono); color: var(--accent); }
 .mini-dlg .dlg-link { background: none; border: 0; padding: 0; color: var(--accent-2); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; }
 .mini-dlg .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-html.mobile #btn-update, html.mobile #btn-tools { display: none; } /* mises à jour et outils : sur le PC seulement */
+html.mobile #btn-update, html.mobile #btn-tools, html.mobile #btn-req { display: none; } /* mises à jour et outils : sur le PC seulement */

@@ -36,6 +36,30 @@
     'Les certificats HTTPS ne sont pas activés sur ton réseau Tailscale.': 'HTTPS certificates are not enabled on your Tailscale network.',
     'Tailscale n’a pas pu publier NyroxDebrid : {}': 'Tailscale could not publish NyroxDebrid: {}', 'Tailscale (HTTPS)': 'Tailscale (HTTPS)',
     "Tailscale est connecté sur l'iPhone et sur le PC.": 'Tailscale is connected on the iPhone and on the PC.',
+    // Prérequis
+    'Prérequis': 'Requirements', "Ce dont NyroxDebrid a besoin ou peut profiter, et qui n'est pas dans l'installateur": 'What NyroxDebrid needs or can use, and that is not in the installer',
+    'Ce que l’installateur ne contient pas : à installer ou à vérifier pour profiter de toute l’app': 'What the installer does not include: to install or check to get the most out of the app',
+    'L’état de chaque élément est vérifié sur cet ordinateur à l’ouverture de cette fenêtre.': 'Each item is checked on this computer when this window opens.',
+    'Vérification…': 'Checking…', 'Indispensable': 'Required', 'Facultatif': 'Optional', 'Installer le moteur': 'Install the engine', 'Manquant': 'Missing',
+    'Moteur des IA (llama.cpp)': 'AI engine (llama.cpp)', 'Fait tourner les IA sur cet ordinateur. Normalement inclus dans l’installateur.': 'Runs the AIs on this computer. Normally included in the installer.',
+    'Ouvrir la bibliothèque': 'Open the library', 'Un modèle d’IA': 'An AI model', '{} installé(s)': '{} installed', 'Aucun modèle installé': 'No model installed',
+    'Les modèles sont trop gros pour l’installateur (2 à 50 Go) : choisis-en un dans la bibliothèque selon ta carte graphique.': 'Models are too big for the installer (2 to 50 GB): pick one in the library to match your graphics card.',
+    'Pilote de la carte graphique': 'Graphics card driver', 'Aucune carte graphique détectée': 'No graphics card detected',
+    'Garde le pilote à jour pour de meilleures performances : NVIDIA (CUDA, indispensable pour les RTX 50), AMD ou Intel (Vulkan).': 'Keep the driver up to date for better performance: NVIDIA (CUDA, required for RTX 50), AMD or Intel (Vulkan).',
+    'Pilotes NVIDIA': 'NVIDIA drivers', 'Pilotes AMD': 'AMD drivers', 'Pilotes Intel': 'Intel drivers', 'Tailscale (compagnon iPhone)': 'Tailscale (iPhone companion)',
+    'Non installé': 'Not installed', 'Installé, non connecté': 'Installed, not connected', 'Connecté · HTTPS à activer': 'Connected · HTTPS to enable',
+    'Prêt · iPhone connecté': 'Ready · iPhone connected', 'Prêt · iPhone hors ligne': 'Ready · iPhone offline', 'Prêt · aucun iPhone dans ton réseau': 'Ready · no iPhone in your network',
+    'Réseau privé gratuit pour utiliser NyroxDebrid depuis ton iPhone en HTTPS. Installe Tailscale sur ce PC et sur l’iPhone, connecte-toi avec le même compte, laisse-le activé sur l’iPhone, et active « HTTPS Certificates » dans la console Tailscale (page DNS).':
+      'Free private network to use NyroxDebrid from your iPhone over HTTPS. Install Tailscale on this PC and on the iPhone, sign in with the same account, keep it turned on on the iPhone, and enable “HTTPS Certificates” in the Tailscale console (DNS page).',
+    'Tailscale pour Windows': 'Tailscale for Windows', 'App iPhone': 'iPhone app', 'Console (HTTPS)': 'Console (HTTPS)', 'Voir les outils': 'See the tools',
+    '{} outil(s) installé(s)': '{} tool(s) installed', 'Aucun outil installé': 'No tool installed',
+    'FLUX.1 schnell ou Stable Diffusion XL, à télécharger depuis le bouton « Outils » (7 à 10 Go).': 'FLUX.1 schnell or Stable Diffusion XL, to download from the “Tools” button (7 to 10 GB).',
+    'Pour une connexion sécurisée (HTTPS, chiffrée de bout en bout), le compagnon iPhone passe par Tailscale, un réseau privé gratuit pour un usage personnel. Il te faut :':
+      'For a secure connection (HTTPS, end-to-end encrypted), the iPhone companion goes through Tailscale, a private network that is free for personal use. You need:',
+    '1. Un compte Tailscale (gratuit).': '1. A Tailscale account (free).', '2. L’app Tailscale sur ce PC, connectée à ce compte.': '2. The Tailscale app on this PC, signed in to that account.',
+    '3. L’app Tailscale sur l’iPhone (App Store), connectée au MÊME compte, et activée (icône VPN en haut de l’écran) à chaque utilisation.': '3. The Tailscale app on the iPhone (App Store), signed in to the SAME account, and turned on (VPN icon at the top of the screen) each time you use it.',
+    '4. « HTTPS Certificates » activé dans la console Tailscale (page DNS).': '4. “HTTPS Certificates” enabled in the Tailscale console (DNS page).',
+    'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC. Tout est aussi expliqué dans le bouton « Prérequis ».': 'Your conversations never pass through Tailscale unencrypted: they travel encrypted from your iPhone to your PC. Everything is also explained in the “Requirements” button.',
     // Sécurité
     'Commande masquée ou relancée dans un autre interpréteur (encodée, assemblée, Invoke-Expression…) : NyroxDebrid ne peut pas vérifier ce qu’elle fait réellement, ton accord est donc demandé à chaque fois, même en mode « Sans restriction ».':
       'Masked command or command relaunched in another shell (encoded, assembled, Invoke-Expression…): NyroxDebrid cannot check what it really does, so your approval is required every time, even in “Unrestricted” mode.',
@@ -334,8 +358,8 @@
     // Compagnon iPhone
     'Compagnon iPhone': 'iPhone companion', "Accès depuis l'iPhone": 'Access from iPhone', 'Utiliser NyroxDebrid depuis un téléphone connecté au même Wi-Fi': 'Use NyroxDebrid from a phone on the same Wi-Fi',
     'Appairer un appareil': 'Pair a device', 'Même Wi-Fi': 'Same Wi-Fi', 'Partout (Tailscale)': 'Anywhere (Tailscale)', "QR code d'appairage": 'Pairing QR code',
-    "Avec l'appareil photo de l'iPhone, scanne le QR code : l'appairage se fait tout seul. Tu peux aussi ouvrir le lien et taper le code. Ensuite, dans Safari : Partager → « Sur l'écran d'accueil ». Ouvre l'app une fois et tape le code s'il est demandé : après ça, l'iPhone se reconnecte tout seul, même à distance.":
-      'Scan the QR code with the iPhone camera: pairing happens automatically. You can also open the link and type the code. Then, in Safari: Share → “Add to Home Screen”. Open the app once and type the code if asked: after that, the iPhone reconnects by itself, even remotely.',
+    "Avant tout : sur l'iPhone, ouvre l'app Tailscale (même compte que ce PC) et active-la. Ensuite, avec l'appareil photo de l'iPhone, scanne le QR code : l'appairage se fait tout seul. Tu peux aussi ouvrir le lien et taper le code. Ensuite, dans Safari : Partager → « Sur l'écran d'accueil ». Ouvre l'app une fois et tape le code s'il est demandé : après ça, l'iPhone se reconnecte tout seul, même à distance.":
+      'First: on the iPhone, open the Tailscale app (same account as this PC) and turn it on. Then scan the QR code with the iPhone camera: pairing happens automatically. You can also open the link and type the code. Then, in Safari: Share → “Add to Home Screen”. Open the app once and type the code if asked: after that, the iPhone reconnects by itself, even remotely.',
     'Déconnecter tous les appareils': 'Disconnect all devices', 'Invité': 'Guest', 'Propriétaire': 'Owner', 'Passer propriétaire': 'Make owner', 'Passer invité': 'Make guest',
     'Donner à « {} » un accès complet à ce PC (fichiers, commandes, réglages) ?': 'Give “{}” full access to this PC (files, commands, settings)?',
     'Retirer « {} » ? Il ne pourra plus se connecter.': 'Remove “{}”? They will no longer be able to connect.',

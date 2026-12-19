@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('api', {
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateDownload: () => ipcRenderer.invoke('update:download'),
   updateCancel: () => ipcRenderer.invoke('update:cancel'),
+  reqStatus: () => ipcRenderer.invoke('req:status'),
   toolsList: () => ipcRenderer.invoke('tools:list'),
   toolsInstall: (id) => ipcRenderer.invoke('tools:install', id),
   toolsCancel: (id) => ipcRenderer.invoke('tools:cancel', id),

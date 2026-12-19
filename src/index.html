@@ -32,7 +32,11 @@
     <aside id="sidebar">
 
       <!-- Outils gratuits à télécharger (génération d'images…) -->
-      <button id="btn-tools" class="tools-btn" title="Outils gratuits à télécharger (génération d'images…)"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 00-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 005.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z"/></svg><span>Outils</span></button>
+      <div class="side-top-btns">
+        <button id="btn-tools" class="tools-btn" title="Outils gratuits à télécharger (génération d'images…)"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 00-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 005.2-5.4l-2.4 2.4-2.3-.6-.6-2.3z"/></svg><span>Outils</span></button>
+        <!-- Prérequis : ce que l'installateur ne contient pas (moteur, modèle, pilote, Tailscale…) -->
+        <button id="btn-req" class="tools-btn" title="Ce dont NyroxDebrid a besoin ou peut profiter, et qui n'est pas dans l'installateur"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg><span>Prérequis</span></button>
+      </div>
 
       <div class="side-section">
         <div class="side-label">Projet</div>
@@ -200,7 +204,7 @@
           <img class="pb-qr" alt="QR code d'appairage">
           <div class="pb-code"></div>
           <div class="pb-link"><span></span><button class="pb-copy" title="Copier le lien">Copier</button></div>
-          <p class="pb-help">Avec l'appareil photo de l'iPhone, scanne le QR code : l'appairage se fait tout seul. Tu peux aussi ouvrir le lien et taper le code.
+          <p class="pb-help">Avant tout : sur l'iPhone, ouvre l'app Tailscale (même compte que ce PC) et active-la. Ensuite, avec l'appareil photo de l'iPhone, scanne le QR code : l'appairage se fait tout seul. Tu peux aussi ouvrir le lien et taper le code.
             Ensuite, dans Safari : Partager → « Sur l'écran d'accueil ». Ouvre l'app une fois et tape le code s'il est demandé : après ça, l'iPhone se reconnecte tout seul, même à distance.</p>
         </div>
         <div id="st-mobile-devlist"></div>
@@ -258,6 +262,20 @@
       <span class="ia-state" id="mem-hint"><span>L'IA propose ses souvenirs, tu valides chacun d'eux.</span></span>
       <button id="mem-reflect" class="ia-save" title="Demande à l'IA de l'onglet ouvert ce qu'elle devrait retenir de cette conversation">🧠 Faire le point sur la conversation</button>
     </div>
+  </div>
+
+  <!-- Prérequis : même panneau vitré que les outils -->
+  <div id="req-catcher" class="hidden"></div>
+  <div id="req-panel" class="ia-closed" role="dialog" aria-label="Prérequis">
+    <div class="ia-head">
+      <div class="ia-title">
+        <div class="st-ico" style="--c:#0a84ff"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17"/></svg></div>
+        <div><h2>Prérequis</h2><span class="ia-sub">Ce que l’installateur ne contient pas : à installer ou à vérifier pour profiter de toute l’app</span></div>
+      </div>
+      <button class="st-close req-close" title="Fermer (Échap)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="mem-list" id="req-list"></div>
+    <div class="ia-foot"><span class="ia-state"><span>L’état de chaque élément est vérifié sur cet ordinateur à l’ouverture de cette fenêtre.</span></span></div>
   </div>
 
   <!-- Outils téléchargeables : même panneau vitré que la mémoire -->

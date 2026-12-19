@@ -2911,30 +2911,77 @@ function renderTools() {
 }
 async function loadTools() { TOOLS_UI.list = await api.toolsList(); if (toolsOpen()) renderTools(); }
 if (api.onToolsProgress) api.onToolsProgress((p) => { TOOLS_UI.prog[p.id] = p; if (toolsOpen()) renderTools(); });
-async function openTools() {
-  TOOLS_UI.list = await api.toolsList();
-  delete toolsPanel.dataset.closing; toolsPanel.getAnimations().forEach(x => x.cancel());
-  toolsPanel.classList.remove('ia-closed'); toolsCatcher.classList.remove('hidden');
-  renderTools();
-  if (!reducedMotion()) {
-    toolsPanel.style.transformOrigin = originFrom(toolsPanel, toolsBtn);
-    toolsPanel.animate([{ transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }], { duration: 560, easing: APPLE_EASE });
-    toolsCatcher.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+// Panneau vitré (Outils, Prérequis) : ouverture depuis son bouton, fermeture par la croix, le fond ou Échap
+function makePanel(panel, catcher, btn, onOpen) {
+  const isOpen = () => !panel.classList.contains('ia-closed') && !panel.dataset.closing;
+  async function open() {
+    if (onOpen) await onOpen();
+    delete panel.dataset.closing; panel.getAnimations().forEach(x => x.cancel());
+    panel.classList.remove('ia-closed'); catcher.classList.remove('hidden');
+    if (!reducedMotion()) {
+      panel.style.transformOrigin = originFrom(panel, btn);
+      panel.animate([{ transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }], { duration: 560, easing: APPLE_EASE });
+      catcher.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+    }
   }
+  function close() {
+    if (!isOpen()) return;
+    panel.dataset.closing = '1'; catcher.classList.add('hidden');
+    const done = () => { if (panel.dataset.closing) { panel.classList.add('ia-closed'); delete panel.dataset.closing; } };
+    if (reducedMotion()) { done(); return; }
+    panel.style.transformOrigin = originFrom(panel, btn);
+    const a = panel.animate([{ transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.7, 0.2)', fill: 'forwards' });
+    const fin = () => { done(); a.cancel(); };
+    a.onfinish = fin; setTimeout(fin, 400);
+  }
+  btn.onclick = open; catcher.onclick = close; $('.st-close', panel).onclick = close;
+  return { open, close, isOpen };
 }
-function closeTools() {
-  if (!toolsOpen()) return;
-  toolsPanel.dataset.closing = '1'; toolsCatcher.classList.add('hidden');
-  const done = () => { if (toolsPanel.dataset.closing) { toolsPanel.classList.add('ia-closed'); delete toolsPanel.dataset.closing; } };
-  if (reducedMotion()) { done(); return; }
-  toolsPanel.style.transformOrigin = originFrom(toolsPanel, toolsBtn);
-  const a = toolsPanel.animate([{ transform: 'translate(-50%, -50%) scale(1)', opacity: 1 }, { transform: 'translate(-50%, -50%) scale(0.06)', opacity: 0 }], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.7, 0.2)', fill: 'forwards' });
-  const fin = () => { done(); a.cancel(); };
-  a.onfinish = fin; setTimeout(fin, 400);
+const { open: openTools, close: closeTools } = makePanel(toolsPanel, toolsCatcher, toolsBtn, async () => { TOOLS_UI.list = await api.toolsList(); renderTools(); });
+
+// ---------- Prérequis ----------
+// Ce que l'installateur ne contient pas (ou ne peut pas contenir) : état réel vérifié à l'ouverture, avec le bon lien
+const reqList = $('#req-list');
+const reqLink = (label, url) => { const b = h('button', 'lib-btn ghost2', label); b.onclick = () => api.openUrl(url); return b; };
+function reqCard(title, state, cls, desc, buttons) {
+  const card = h('div', 'mem-note tool-card');
+  card.style.setProperty('--mc', cls === 'ok' ? 'var(--green)' : cls === 'warn' ? 'var(--yellow)' : cls === 'bad' ? 'var(--red)' : 'var(--muted)');
+  const top = h('div', 'tool-top'); top.append(h('b', '', title));
+  const st = h('span', 'req-state ' + cls); st.append(h('i'), document.createTextNode(state)); top.appendChild(st);
+  card.append(top, h('div', 'tool-desc', desc));
+  if (buttons.length) { const row = h('div', 'tool-row'); row.append(...buttons); card.appendChild(row); }
+  reqList.appendChild(card);
 }
-toolsBtn.onclick = openTools;
-toolsCatcher.onclick = closeTools;
-$('.tools-close', toolsPanel).onclick = closeTools;
+async function renderReq() {
+  reqList.innerHTML = ''; reqList.appendChild(h('div', 'mem-empty', 'Vérification…'));
+  const r = await api.reqStatus();
+  reqList.innerHTML = '';
+  reqList.appendChild(h('div', 'tools-sec', 'Indispensable'));
+  const engineBtn = h('button', 'lib-btn', 'Installer le moteur');
+  engineBtn.onclick = async () => { engineBtn.disabled = true; engineBtn.textContent = 'Installation…'; await api.installComponent('engine'); renderReq(); };
+  reqCard('Moteur des IA (llama.cpp)', r.engine ? 'Installé' : 'Manquant', r.engine ? 'ok' : 'bad',
+    'Fait tourner les IA sur cet ordinateur. Normalement inclus dans l’installateur.', r.engine ? [] : [engineBtn]);
+  const libBtn = h('button', 'lib-btn' + (r.models ? ' ghost2' : ''), 'Ouvrir la bibliothèque');
+  libBtn.onclick = () => { closeReq(); openLibrary(S.active || S.tabs[0]); };
+  reqCard('Un modèle d’IA', r.models ? `${r.models} installé(s)` : 'Aucun modèle installé', r.models ? 'ok' : 'bad',
+    'Les modèles sont trop gros pour l’installateur (2 à 50 Go) : choisis-en un dans la bibliothèque selon ta carte graphique.', [libBtn]);
+  const nv = r.gpus.some(g => g.vendor === 'nvidia' || /nvidia|geforce|rtx/i.test(g.name)), amd = r.gpus.some(g => g.vendor === 'amd'), intel = r.gpus.some(g => g.vendor === 'intel');
+  reqCard('Pilote de la carte graphique', r.gpus.length ? r.gpus.map(g => `${g.name} (${g.vramGB} ${cfgVal('uiLang') === 'fr' ? 'Go' : 'GB'})`).join(' + ') : 'Aucune carte graphique détectée', r.gpus.length ? 'ok' : 'warn',
+    'Garde le pilote à jour pour de meilleures performances : NVIDIA (CUDA, indispensable pour les RTX 50), AMD ou Intel (Vulkan).',
+    [...(nv || !r.gpus.length ? [reqLink('Pilotes NVIDIA', 'https://www.nvidia.com/drivers')] : []), ...(amd ? [reqLink('Pilotes AMD', 'https://www.amd.com/support')] : []),
+      ...(intel ? [reqLink('Pilotes Intel', 'https://www.intel.com/content/www/us/en/download-center/home.html')] : [])]);
+  reqList.appendChild(h('div', 'tools-sec', 'Facultatif'));
+  const t = r.tailscale || {};
+  const tsState = !t.installed ? ['Non installé', 'warn'] : !t.connected ? ['Installé, non connecté', 'warn'] : !t.https ? ['Connecté · HTTPS à activer', 'warn']
+    : t.phoneOnline ? ['Prêt · iPhone connecté', 'ok'] : t.phone ? ['Prêt · iPhone hors ligne', 'warn'] : ['Prêt · aucun iPhone dans ton réseau', 'warn'];
+  reqCard('Tailscale (compagnon iPhone)', tsState[0], tsState[1],
+    'Réseau privé gratuit pour utiliser NyroxDebrid depuis ton iPhone en HTTPS. Installe Tailscale sur ce PC et sur l’iPhone, connecte-toi avec le même compte, laisse-le activé sur l’iPhone, et active « HTTPS Certificates » dans la console Tailscale (page DNS).',
+    [reqLink('Tailscale pour Windows', 'https://tailscale.com/download/windows'), reqLink('App iPhone', 'https://apps.apple.com/app/tailscale/id1470499037'), reqLink('Console (HTTPS)', 'https://login.tailscale.com/admin/dns')]);
+  const toolsGo = h('button', 'lib-btn ghost2', 'Voir les outils'); toolsGo.onclick = () => { closeReq(); openTools(); };
+  reqCard('Génération d’images', r.imageTools ? `${r.imageTools} outil(s) installé(s)` : 'Aucun outil installé', r.imageTools ? 'ok' : 'warn',
+    'FLUX.1 schnell ou Stable Diffusion XL, à télécharger depuis le bouton « Outils » (7 à 10 Go).', [toolsGo]);
+}
+const { open: openReq, close: closeReq, isOpen: reqOpen } = makePanel($('#req-panel'), $('#req-catcher'), $('#btn-req'), async () => { renderReq(); });
 
 // ---------- Petites fenêtres : mise à jour, premier lancement ----------
 // showDialog() remplace le contenu d'une fenêtre unique (une seule à la fois) ; closeDialog() la ferme.
@@ -3136,11 +3183,16 @@ function setupMobileSettings() {
   on.onchange = async () => {
     if (!on.checked) { on.disabled = true; render(await api.mobileEnable(false)); on.disabled = false; return; }
     on.checked = false; // activé seulement après la fenêtre d'explication
-    const link = h('button', 'dlg-link', 'En savoir plus sur Tailscale'); link.onclick = () => api.openUrl('https://tailscale.com/download');
+    const link = h('div');
+    for (const [l, u] of [['Tailscale pour Windows', 'https://tailscale.com/download/windows'], ['App iPhone', 'https://apps.apple.com/app/tailscale/id1470499037']]) {
+      const b = h('button', 'dlg-link', l); b.style.marginRight = '14px'; b.onclick = () => api.openUrl(u); link.appendChild(b);
+    }
     showDialog({ title: 'Compagnon iPhone : ce qu’il faut', extra: link, onClose: closeDialog,
-      text: ['Pour une connexion sécurisée (HTTPS, chiffrée de bout en bout), le compagnon iPhone passe par Tailscale, un réseau privé gratuit pour un usage personnel.',
-        'Il te faut : un compte Tailscale (gratuit), l’application Tailscale installée et connectée sur ce PC et sur l’iPhone avec le même compte, et « HTTPS Certificates » activé dans la console Tailscale (page DNS).',
-        'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC.'],
+      text: ['Pour une connexion sécurisée (HTTPS, chiffrée de bout en bout), le compagnon iPhone passe par Tailscale, un réseau privé gratuit pour un usage personnel. Il te faut :',
+        '1. Un compte Tailscale (gratuit).', '2. L’app Tailscale sur ce PC, connectée à ce compte.',
+        '3. L’app Tailscale sur l’iPhone (App Store), connectée au MÊME compte, et activée (icône VPN en haut de l’écran) à chaque utilisation.',
+        '4. « HTTPS Certificates » activé dans la console Tailscale (page DNS).',
+        'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC. Tout est aussi expliqué dans le bouton « Prérequis ».'],
       buttons: [{ label: 'Annuler', ghost: true, onClick: closeDialog }, { label: 'Activer', onClick: () => { closeDialog(); enable(); } }] });
   };
   // Appairage : QR code + lien (contenant le code) + code à 6 chiffres ; « Partout » = adresse Tailscale (conseillée)
@@ -3312,6 +3364,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && memOpen()) { if (MEM.editing) { MEM.editing = null; renderMem(); } else closeMem(); }
   else if (e.key === 'Escape' && DLG) { if (DLG.onClose) DLG.onClose(); }
   else if (e.key === 'Escape' && toolsOpen()) { closeTools(); }
+  else if (e.key === 'Escape' && reqOpen()) { closeReq(); }
   else if (e.key === 'Escape' && LB.open) { closeLightbox(); }
   else if (e.key === 'Escape' && settingsOpen()) { closeSettings(); }
   else if (e.key === 'Escape' && PF.tab) { closePerf(); }

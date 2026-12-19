@@ -314,7 +314,7 @@ function childEnv() {
   return env;
 }
 // liens externes permis : pages officielles des modèles et outils (bibliothèque, licences des outils)
-ipcMain.on('open-url', (_e, url) => { if (/^https:\/\/((www\.)?ollama\.com|huggingface\.co|github\.com|tailscale\.com|login\.tailscale\.com)\//.test(url)) shell.openExternal(url); });
+ipcMain.on('open-url', (_e, url) => { if (/^https:\/\/((www\.)?ollama\.com|huggingface\.co|github\.com|tailscale\.com|login\.tailscale\.com|apps\.apple\.com|www\.nvidia\.com|www\.amd\.com|www\.intel\.com)\//.test(url)) shell.openExternal(url); });
 
 // ---------- IA locale (moteur llama.cpp, voir llama.js) ----------
 // Interface HTTP au format d'Ollama (simple et connue) sur le port propre à NyroxDebrid (11436) : le reste du code
@@ -1339,6 +1339,12 @@ ipcMain.handle('update:download', async () => {
 });
 ipcMain.handle('update:cancel', () => { if (updateJob) updateJob.abort(); return true; });
 
+// ---------- Prérequis (bouton « Prérequis ») : ce qui n'est pas dans l'installateur, avec son état réel ----------
+ipcMain.handle('req:status', async () => {
+  const hw = await detectHardware().catch(() => ({ gpus: [] }));
+  let models = 0; try { if ((await ensureEngine()).ok) models = (await installedModels()).length; } catch {}
+  return { engine: engine.installed(), models, gpus: hw.gpus || [], tailscale: await pont.tailscaleInfo(), imageTools: outils.list().filter(t => t.installed).length };
+});
 // ---------- Outils téléchargeables ----------
 ipcMain.handle('tools:list', () => outils.list());
 ipcMain.handle('tools:install', async (_e, id) => {

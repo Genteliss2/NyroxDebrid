@@ -109,12 +109,12 @@ function init(o) {
 // Erreurs connues (code) : absent (Tailscale non installé), off (déconnecté), https (certificats HTTPS non activés), serve.
 const { execFile } = require('child_process');
 const TS_EXE = () => [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe')].find(f => fs.existsSync(f)) || 'tailscale';
-const ts = (args) => new Promise((res) => execFile(TS_EXE(), args, { windowsHide: true, timeout: 20000 }, (e, so, se) => res({ ok: !e, out: `${so || ''}${se || ''}`, missing: !!(e && e.code === 'ENOENT') })));
+const ts = (args) => new Promise((res) => execFile(TS_EXE(), args, { windowsHide: true, timeout: 20000 }, (e, so, se) => res({ ok: !e, so: String(so || ''), out: `${so || ''}${se || ''}`, missing: !!(e && e.code === 'ENOENT') })));
 let tsUrl = null, tsError = null;
 async function tailscaleUp() {
   const st = await ts(['status', '--json']);
   if (st.missing) throw Object.assign(new Error('Tailscale n’est pas installé sur ce PC.'), { code: 'absent' });
-  let j = {}; try { j = JSON.parse(st.out); } catch {}
+  let j = {}; try { j = JSON.parse(st.so); } catch {}
   if (j.BackendState !== 'Running') throw Object.assign(new Error('Tailscale n’est pas connecté sur ce PC.'), { code: 'off' });
   const dns = String((j.Self && j.Self.DNSName) || '').replace(/\.$/, '');
   if (!dns || !(j.CertDomains || []).length) throw Object.assign(new Error('Les certificats HTTPS ne sont pas activés sur ton réseau Tailscale.'), { code: 'https' });
@@ -123,6 +123,14 @@ async function tailscaleUp() {
   return `https://${dns}`;
 }
 const tailscaleDown = () => ts(['serve', '--https=443', 'off']);
+// État de Tailscale pour la fenêtre « Prérequis » (lecture seule)
+async function tailscaleInfo() {
+  const st = await ts(['status', '--json']);
+  if (st.missing) return { installed: false };
+  let j = {}; try { j = JSON.parse(st.so); } catch {}
+  const phones = Object.values(j.Peer || {}).filter(p => /ios|android/i.test(p.OS || ''));
+  return { installed: true, connected: j.BackendState === 'Running', https: !!(j.CertDomains || []).length, phone: phones.length > 0, phoneOnline: phones.some(p => p.Online) };
+}
 function start(o) {
   if (o) opts = o;
   if (server) return Promise.resolve(status());
@@ -430,4 +438,4 @@ function serveIndex(res, file) {
   });
 }
 
-module.exports = { capture, init, start, stop, route, broadcast, toDevice, removeDevice, setRole, status, newCode, forgetDevices, PORT };
+module.exports = { capture, init, start, stop, tailscaleInfo, route, broadcast, toDevice, removeDevice, setRole, status, newCode, forgetDevices, PORT };
