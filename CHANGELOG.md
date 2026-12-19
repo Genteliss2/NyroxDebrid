@@ -2,6 +2,17 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.4.2] — 2026-12-19
+### Added
+- **Requirements** button (next to Tools): what the installer can't include, with its live status — AI engine, AI model,
+  graphics card driver, Tailscale for the iPhone companion (including whether the iPhone is online), image tools.
+### Changed
+- iPhone companion: an **owner** device now sees and uses exactly the same sessions, history and folders as the PC
+  (no separate space); changes sync both ways. Only guests (still disabled) will get their own sessions.
+- Clearer iPhone companion window: the Tailscale app is needed on the iPhone too, signed in to the same account and turned on.
+### Fixed
+- The guest role and address selectors were still visible in the pairing screen (guest mode is in development).
+
 ## [2.4.1] — 2026-12-18
 (2.4.0 was an internal build and was not published.)
 ### Added
