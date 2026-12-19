@@ -287,6 +287,7 @@ function toEngine(items) {
       const m = { role: 'assistant', content: '' };
       for (const b of c || []) {
         if (b.type === 'text') m.content += b.text;
+        else if (b.type === 'thinking' && b.thinking) m.thinking = (m.thinking ? m.thinking + '\n' : '') + b.thinking; // gardée pour llama.js
         else if (b.type === 'tool_use') (m.tool_calls = m.tool_calls || []).push({ function: { name: b.name, arguments: b.input || {} } });
       }
       msgs.push(m);

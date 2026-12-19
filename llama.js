@@ -380,7 +380,9 @@ Start-Sleep -Seconds 10 }`;
       // lecture ×2 ; Nemotron ~24 Go : RAM sous la marge) → calcul par le processeur seulement si le débordement reste sous 16 Go
       let overflow = 0;
       if (partial) { const totals = await nvsmi('memory.total'); const vram = (mainOnly ? totals.slice(0, 1) : totals).reduce((s, v) => s + v, 0) * 1048576; overflow = entry.size - vram - Math.max(0, os.freemem() - (limitsOf(entry).ramReserveGB || 0) * 1073741824); }
-      const speedArgs = partial ? ['--spec-type', 'ngram-mod', ...(overflow < 16 * 1073741824 ? ['--no-op-offload'] : [])] : [];
+      // shortcut: spéculatif n-grammes (--spec-type ngram-mod) retiré le 2026-12-19 : soupçonné de nuire à la fiabilité (récent dans
+      // llama.cpp) ; à réactiver seulement après une comparaison des réponses avec et sans
+      const speedArgs = partial ? (overflow < 16 * 1073741824 ? ['--no-op-offload'] : []) : [];
       inner = await freePort();
       const args = ['-m', modelFile, '--host', '127.0.0.1', '--port', String(inner), '-c', String(ctx), '-np', '1',
         '-fa', noFlash.has(entry.name) ? 'off' : 'on', '--cache-type-k', 'q8_0', '--cache-type-v', noFlash.has(entry.name) ? 'f16' : 'q8_0', '--jinja', '--reasoning-format', 'deepseek',
@@ -421,10 +423,14 @@ Start-Sleep -Seconds 10 }`;
   // ---------- Conversion des messages (format Ollama → OpenAI) ----------
   function toOpenAI(messages) {
     const out = []; let n = 0; const pending = [];
-    for (const m of messages) {
+    // réflexion renvoyée au modèle pour la tâche en cours (après le dernier message de l'utilisateur) : entre deux appels
+    // d'outils, un modèle qui réfléchit (Qwen…) doit retrouver son raisonnement, sinon il perd le fil et croit avoir fini
+    let lastUser = -1; messages.forEach((m, i) => { if (m.role === 'user') lastUser = i; });
+    for (const [i, m] of messages.entries()) {
       const imgs = (m.images || []).map(b => ({ type: 'image_url', image_url: { url: /^data:/.test(b) ? b : `data:image/png;base64,${b}` } }));
       if (m.role === 'assistant') {
         const a = { role: 'assistant', content: m.content || '' };
+        if (m.thinking && i > lastUser) a.reasoning_content = m.thinking;
         if (m.tool_calls && m.tool_calls.length) {
           a.tool_calls = m.tool_calls.map(tc => { const id = 'call_' + (++n); pending.push({ id, name: tc.function.name }); return { id, type: 'function', function: { name: tc.function.name, arguments: typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments || {}) } }; });
         }

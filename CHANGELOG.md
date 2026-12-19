@@ -2,6 +2,14 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.3] — 2026-12-19
+### Fixed
+- Reliability with thinking models (Qwen…): their reasoning was dropped between two tool calls, so they lost track of the
+  task and could believe something was done when it wasn't. The reasoning of the current task is now sent back to the
+  model (older turns are still left out to save context).
+- N-gram speculative decoding is no longer enabled for models split between the graphics cards and RAM: suspected of
+  hurting answer quality, it will only come back after a side-by-side comparison.
+
 ## [2.5.2] — 2026-12-19
 ### Changed
 - Memory is no longer recalled automatically: the AI reads it only when it asks to (`memoire_chercher`), and you accept
