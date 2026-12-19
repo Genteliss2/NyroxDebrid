@@ -2,6 +2,12 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.6] — 2026-12-19
+### Fixed
+- First launch of a model: when it slightly overflowed the graphics cards, the context was reduced one step at a time,
+  with a full reload for each step. The right size is now computed from the measured overflow (one reload), and a model
+  that cannot fit anyway is no longer reloaded at all (remembered for the next launches).
+
 ## [2.5.5] — 2026-12-19
 ### Changed
 - Generation settings (temperature, top_p, top_k, min_p) adapted to each model, taken from the source: the model file,

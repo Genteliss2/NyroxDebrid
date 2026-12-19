@@ -488,12 +488,17 @@ async function verifyFit(model, plan) {
     const ps = await (await fetch(ENGINE_URL + '/api/ps', { signal: AbortSignal.timeout(3000) })).json();
     const m = (ps.models || []).find(x => x.name === model);
     if (!m || !m.size || m.size_vram >= m.size * 0.98) return null; // tient entièrement sur les cartes graphiques
-    const smaller = CTX_STEPS.find(c => c < plan.ctx);
-    if (ctxWanted() || !smaller || smaller < CTX_MIN) return null; // taille choisie par l'utilisateur, ou minimum atteint : on garde
-    const key = plan.key || optimKey(model, await showModel(model), await readGpus());
-    const next = { ctx: smaller, fit: 'gpu', reduced: true, at: new Date().toISOString() };
+    if (ctxWanted()) return null; // taille choisie par l'utilisateur : on garde
+    const j = await showModel(model), key = plan.key || optimKey(model, j, await readGpus());
+    // taille visée calculée d'après le débordement mesuré (avant : un cran à la fois, un rechargement complet par cran)
+    const perTok = kvBytesPerToken(j.model_info || {}) / 1048576;
+    const deficitMB = (m.size - m.size_vram) / 1048576 * 1.15 + 256; // + marge de calcul
+    const target = perTok ? plan.ctx - deficitMB / perTok : CTX_STEPS.find(c => c < plan.ctx) || 0;
+    const smaller = CTX_STEPS.find(c => c < plan.ctx && c <= target && c >= CTX_MIN);
+    // ne tiendra pas même au minimum : on garde ce contexte (le reste en RAM), sans rechargement inutile, et c'est retenu
+    const next = smaller ? { ctx: smaller, fit: 'gpu', reduced: true, at: new Date().toISOString() } : { ctx: plan.ctx, fit: 'partiel', at: new Date().toISOString() };
     readOptim()[key] = next; saveOptim();
-    return { ...next, key };
+    return smaller ? { ...next, key } : null;
   } catch { return null; }
 }
 function findEngine() { return engine.installed() ? path.join(LLAMA_DIR, 'llama-server.exe') : null; }
@@ -961,7 +966,7 @@ async function warmLocal(model) {
   try {
     const t = Date.now();
     await warmModel(model);
-    // vérification de la répartition réelle : si le modèle déborde des cartes graphiques, contexte réduit (2 essais max)
+    // vérification de la répartition réelle : si le modèle déborde des cartes graphiques, contexte réduit (taille calculée : un rechargement, un 2e seulement si l'estimation était trop juste)
     for (let i = 0; i < 2; i++) {
       const next = await verifyFit(model, plan);
       if (!next) break;

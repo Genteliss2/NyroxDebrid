@@ -1,8 +1,8 @@
 {
     "name": "nyroxdebrid",
     "productName": "NyroxDebrid",
-    "version": "2.5.5",
-    "displayVersion": "2.5.5",
+    "version": "2.5.6",
+    "displayVersion": "2.5.6",
     "description": "Interface pour utiliser des IA en local, compatible avec les modèles abliterated et uncensored",
     "main": "main.js",
     "private": true,
