@@ -528,7 +528,7 @@ class Moteur extends EventEmitter {
     const messages = [{ role: 'system', content: sys }, ...hist];
     // rapide : sans réflexion ; approfondi : réflexion + réponses moins « créatives » (température basse)
     const thinkOpt = !think ? {} : level === 'rapide' ? { think: false } : { think: true };
-    const opts = { ...(this.o.ctx ? { num_ctx: this.o.ctx } : {}), ...(level === 'approfondi' || level === 'expert' ? { temperature: 0.35, top_p: 0.9 } : {}) };
+    const opts = { ...(this.o.ctx ? { num_ctx: this.o.ctx } : {}), ...(level === 'approfondi' || level === 'expert' ? { temperature: 0.35, top_p: 0.9, sampling_fallback: true } : {}) };
     const id = 'msg_' + uid().replace(/-/g, '');
     const resp = await fetch(this.o.engineUrl + '/api/chat', {
       method: 'POST', signal: this.ctrl.signal,
@@ -569,8 +569,9 @@ class Moteur extends EventEmitter {
       }
       if (j.done) usage = (j.prompt_eval_count || 0) + (j.eval_count || 0);
     };
+    const dec = new TextDecoder(); // stream: true : les caractères accentués coupés entre deux morceaux restent entiers
     for await (const chunk of resp.body) {
-      buf += Buffer.from(chunk).toString('utf8');
+      buf += dec.decode(chunk, { stream: true });
       let i;
       while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
@@ -622,6 +623,9 @@ class Moteur extends EventEmitter {
   async runTool(tc) {
     const { name } = tc;
     let input = tc.input || {};
+    // arguments illisibles (JSON invalide, souvent une réponse coupée) : rien n'est exécuté, l'IA doit refaire l'appel
+    if (input && Object.keys(input).length === 1 && typeof input.brut === 'string')
+      return { content: `Arguments de l'outil ${name} illisibles (JSON invalide) : rien n'a été fait. Refais l'appel avec des arguments JSON valides.`, is_error: true };
     if (!this.tools.some(t => t.function.name === name)) return { content: this.o.sandbox && name === 'PowerShell' ? blockedGuest().message : `Outil inconnu : ${name}`, is_error: true };
     // mode invité : chaque chemin doit être dans son dossier (vérifié avant tout, quel que soit le mode)
     if (this.o.sandbox) {

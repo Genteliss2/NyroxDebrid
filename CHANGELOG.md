@@ -2,6 +2,17 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.4] — 2026-12-19
+### Fixed
+- Accented characters could be corrupted ("�") when they fell between two pieces of the engine's stream, in answers and
+  in tool arguments (file paths…). The stream is now decoded correctly.
+- A tool call with unreadable arguments (invalid JSON) was still run with garbage input; the AI now gets a clear error
+  and redoes the call.
+- When a model thought without answering, the answer was asked for without its reasoning (answering blind); the
+  reasoning is now given back for that answer.
+- Deep / expert thinking levels no longer force a low temperature on models that ship their own recommended settings
+  (a low temperature degrades the reasoning of models tuned otherwise); the fallback only applies when there are none.
+
 ## [2.5.3] — 2026-12-19
 ### Fixed
 - Reliability with thinking models (Qwen…): their reasoning was dropped between two tool calls, so they lost track of the

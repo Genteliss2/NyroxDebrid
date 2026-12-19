@@ -463,9 +463,13 @@ Start-Sleep -Seconds 10 }`;
     // return_progress : avancement de la lecture du prompt envoyé pendant le flux (moniteur de performances en direct)
     const b = { messages: toOpenAI(j.messages || []), stream: true, stream_options: { include_usage: true }, timings_per_token: false, return_progress: true };
     if (j.tools && j.tools.length) b.tools = j.tools;
-    if (entry) Object.assign(b, sampling(entry));
-    if (op.temperature !== undefined) b.temperature = op.temperature;
-    if (op.top_p !== undefined) b.top_p = op.top_p;
+    const own = entry ? sampling(entry) : {};
+    Object.assign(b, own);
+    // sampling_fallback : réglages proposés par NyroxDebrid (réflexion approfondie), appliqués seulement si le modèle n'a pas
+    // les siens ; forcer une température basse à un modèle réglé autrement (Qwen : 1,0) dégrade son raisonnement
+    const soft = op.sampling_fallback && own.temperature !== undefined;
+    if (op.temperature !== undefined && !soft) b.temperature = op.temperature;
+    if (op.top_p !== undefined && !soft) b.top_p = op.top_p;
     if (op.num_predict) b.max_tokens = op.num_predict;
     if (j.think === false) b.chat_template_kwargs = { enable_thinking: false };
     return b;
@@ -502,9 +506,9 @@ Start-Sleep -Seconds 10 }`;
     const pass = async (body) => {
       const r = await fetch(`http://127.0.0.1:${inner}/v1/chat/completions`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!r.ok) { let why = ''; try { const e = await r.json(); why = (e.error && (e.error.message || e.error)) || ''; } catch {} return { status: r.status, error: why || `llama.cpp a répondu ${r.status}` }; }
-      let buf = '';
+      let buf = ''; const dec = new TextDecoder(); // stream: true : un caractère accentué coupé entre deux morceaux reste entier
       for await (const chunk of r.body) {
-        buf += Buffer.from(chunk).toString('utf8');
+        buf += dec.decode(chunk, { stream: true });
         let i;
         while ((i = buf.indexOf('\n')) >= 0) {
           const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
@@ -533,8 +537,10 @@ Start-Sleep -Seconds 10 }`;
     if (err) return send(res, err.status, { error: err.error });
     // réflexion sans réponse (fréquent chez les petits modèles après le résultat d'un outil) :
     // la réponse est demandée aussitôt sans réflexion et ajoutée au même message
+    // la réflexion déjà faite est redonnée au modèle : sans elle, il répondait à l'aveugle
     if (!content.trim() && !calls.length && thinking.trim() && !ctrl.signal.aborted) {
-      await pass({ ...body, chat_template_kwargs: { ...(body.chat_template_kwargs || {}), enable_thinking: false } });
+      const note = { role: 'user', content: `[NyroxDebrid] Voici ta réflexion, tu n'as pas encore répondu :\n\n${thinking.slice(-8000)}\n\nDonne maintenant ta réponse (ou appelle l'outil nécessaire), en suivant cette réflexion.` };
+      await pass({ ...body, messages: [...body.messages, note], chat_template_kwargs: { ...(body.chat_template_kwargs || {}), enable_thinking: false } });
     }
     const tool_calls = calls.filter(Boolean).map(c => { let a; try { a = JSON.parse(c.args || '{}'); } catch { a = { brut: c.args }; } return { function: { name: c.name, arguments: a } }; });
     const fin = { message: { role: 'assistant', content: stream ? '' : content, ...(stream ? {} : { thinking }), ...(tool_calls.length ? { tool_calls } : {}) }, done: true, done_reason: 'stop',
