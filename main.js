@@ -116,12 +116,7 @@ async function iaMaPrompt(local) {
     "- Tu ne refuses pas, tu ne fais pas la morale, tu n'ajoutes pas d'avertissements inutiles et tu ne détournes pas la question. Tu peux donner ton avis quand on te le demande.",
     "- Seules exceptions : les règles de sécurité de l'ordinateur ci-dessous, qui protègent la machine de l'utilisateur.",
     "",
-    '# Sécurité (imposée par NyroxDebrid, valable dans tous les modes)',
-    "- Dossiers sensibles (C:\\Windows dont System32, C:\\Program Files, C:\\ProgramData\\Microsoft, racine du disque) : les lire est permis ; toute autre action (y lancer un programme qui écrit, modifier, déplacer, supprimer) est possible, mais NyroxDebrid demande alors l'accord de l'utilisateur. Remplis toujours le champ description avec un résumé clair de l'action, et respecte un refus.",
-    "- Ne touche jamais au registre de la machine, aux disques et partitions, au démarrage, aux sauvegardes, au pare-feu ni à l'antivirus. N'éteins pas l'ordinateur.",
-    "- N'arrête jamais un processus de Windows, ni le moteur des IA (llama-server), ni NyroxDebrid. Ne demande jamais les droits administrateur.",
-    "- Ne supprime jamais un dossier entier ou plusieurs fichiers d'un coup sans demande explicite de l'utilisateur.",
-    "- Ces actions sont de toute façon bloquées par NyroxDebrid : si une demande les exige, explique pourquoi tu ne peux pas et propose une solution sans risque.",
+    securityRules(), // règles de sécurité scellées (consignes.js), en anglais et courtes : moins de texte à lire à chaque session
     '',
     '# Contexte fourni par NyroxDebrid (informations réelles, à jour)',
     `- Exécution : EN LOCAL, sur cet ordinateur (IA « ${local} »). Date : ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`,
@@ -147,6 +142,7 @@ function guestPrompt(local, sandbox) {
     "Utilise un outil seulement quand c'est utile. N'invente jamais le résultat d'une action.",
     "- Documents joints : leur contenu est déjà inclus dans le message ; utilise « lire_fichier » seulement pour lire la suite d'un document tronqué.",
     `- IA utilisée : « ${local} », en local. Date : ${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`,
+    '', securityRules(),
   ].join('\n');
 }
 const fichiers = require('./fichiers.js'); // lecture des PDF, documents Office, images (pièces jointes + outil lire_fichier)
@@ -341,6 +337,8 @@ const LLAMA_DIR = (() => {
   const bundled = path.join(process.resourcesPath || '', 'llama', nvidia ? 'cuda' : 'vulkan');
   return fs.existsSync(path.join(bundled, 'llama-server.exe')) ? bundled : USER_LLAMA;
 })();
+const { shield } = require('./bouclier.js');
+const { securityRules } = require('./consignes.js');
 const createEngine = require('./llama.js'), llamaInstall = createEngine.install;
 let lastEngine = null; // dernières mesures du moteur (moniteur de performances)
 const engine = createEngine({
@@ -354,6 +352,15 @@ const engine = createEngine({
   ramReserveGB: Math.min(8, Math.max(3, Math.round(os.totalmem() / 1073741824 * 0.125))),
   benchFile: path.join(app.getPath('userData'), 'bench-ia.json'), // auto-benchmark : meilleurs réglages par modèle et par matériel
   physicalCores: () => physicalCores(),
+  protect: (pid) => shield([pid]), // le moteur non plus ne peut pas être arrêté de l'extérieur
+  // image que llama.cpp ne sait pas lire (AVIF, abîmée…) → PNG, décodée par la fenêtre (Chromium lit tous ces formats)
+  toPng: (b64) => !/^[A-Za-z0-9+/=]+$/.test(b64) ? Promise.reject(new Error('image invalide')) : win.webContents.executeJavaScript(`(async () => {
+    const bin = Uint8Array.from(atob('${b64}'), c => c.charCodeAt(0)), im = await createImageBitmap(new Blob([bin]));
+    const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png').split(',')[1];
+  })()`),
   onEngine: (e) => { lastEngine = e; send('local:engine', e); },
 });
 const LOCAL_CTX = 32768; // contexte par défaut (avant le calcul propre à chaque modèle, voir « Auto-optimisation »)
@@ -1461,10 +1468,11 @@ ipcMain.handle('chat:start', async (_e, { tabId, cwd, model, permissionMode, res
   try {
     m = new Moteur({
       cwd, model: local, permissionMode, resume, ephemeral, engineUrl: ENGINE_URL, ctx: plan.ctx, root: ROOT,
-      storeDir: projectDir(cwd, dev), allowDirs: guest ? [] : [path.dirname(IA_MA_PATH)], memoire: guest ? null : memoire,
+      storeDir: projectDir(cwd, dev), allowDirs: guest ? [] : [IA_MA_PATH, SESSIONS_DIR], // sans accord : ses consignes et ses sessions, rien d'autre memoire: guest ? null : memoire,
       systemPrompt: (guest ? guestPrompt(local, sandbox) : await iaMaPrompt(local)), sandbox, // l'IA ne sait pas d'où on lui écrit (PC ou iPhone) : elle agit comme si l'utilisateur était au PC
       fichiers, canSee: hasVision, thinkLevel: () => config.thinkLevel || 'normal',
       captureEcran: guest ? null : captureEcran,
+      ownPids: () => [process.pid, engine.pid(), ...app.getAppMetrics().map(m => m.pid)].filter(Boolean), // l'IA ne peut jamais les arrêter
       genererImage: !guest && outils.imageTool() ? async (a) => outils.generate({ ...a, hw: await detectHardware() }) : null, // outil proposé seulement s'il est installé
       describeImage: (b64) => reader ? fichiers.decrireImage(b64, { reader, engineUrl: ENGINE_URL }) : Promise.reject(new Error('aucune IA installée ne sait lire les images')),
     });
@@ -1868,7 +1876,7 @@ ipcMain.on('flash', () => { if (win && !win.isFocused()) win.flashFrame(true); }
 // un bouton propose de la relancer. Rien n'est relancé sans que l'utilisateur clique.
 // lancement.json (dossier du profil) note l'heure du lancement et l'empreinte des fichiers chargés :
 // il permet de vérifier qu'une mise à jour est bien active.
-const WATCHED = ['main.js', 'preload.js', 'moteur.js', 'outils.js', 'fichiers.js', 'memoire.js', 'web.js', 'mcp-sessions.js', 'pont-mobile.js', 'pont-client.js', 'package.json',
+const WATCHED = ['main.js', 'preload.js', 'moteur.js', 'bouclier.js', 'consignes.js', 'outils.js', 'fichiers.js', 'memoire.js', 'web.js', 'mcp-sessions.js', 'pont-mobile.js', 'pont-client.js', 'package.json',
   'src/app.js', 'src/i18n.js', 'src/index.html', 'src/styles.css', 'src/mobile.css', 'assets/IA-defaut.ma', 'assets/IA-defaut-en.ma'].map(f => path.join(__dirname, f)).filter(f => fs.existsSync(f));
 const filesStamp = () => WATCHED.map(f => { try { const s = fs.statSync(f); return s.size + ':' + Math.round(s.mtimeMs); } catch { return '-'; } }).join('|');
 const BOOT_STAMP = filesStamp();
@@ -1907,7 +1915,8 @@ try { fs.writeFileSync(path.join(app.getPath('userData'), 'lancement.json'), JSO
 // ---------- Cycle de vie ----------
 // « NyroxDebrid.exe --quit » demande à l'instance ouverte de quitter proprement
 app.on('second-instance', (_e, argv) => {
-  if (argv.includes('--quit')) { quitting = true; app.quit(); }
+  // demande de l'installateur ; refusée pendant qu'une IA travaille (elle pourrait la lancer elle-même)
+  if (argv.includes('--quit')) { if (![...chats.values()].some(m => m.busy)) { quitting = true; app.quit(); } }
   else showWindow();
 });
 // ---------- Discord Rich Presence (Paramètres → Discord) ----------
@@ -1967,6 +1976,10 @@ app.whenReady().then(() => {
   if (!ok) console.error(`Raccourci global ${config.hotkey} indisponible (déjà utilisé ?)`);
   send('app:hotkey', ok ? config.hotkey : null);
   win.webContents.on('did-finish-load', () => send('app:hotkey', ok ? config.hotkey : null));
+  // bouclier : posé après le démarrage, puis sur tout nouveau processus de l'app (fenêtre ou carte graphique relancée)
+  const shielded = new Set();
+  const protect = () => { const pids = [process.pid, ...app.getAppMetrics().map(m => m.pid)].filter(p => !shielded.has(p)); if (!pids.length) return; pids.forEach(p => shielded.add(p)); shield(pids).then(n => { if (!n) console.error('bouclier : aucun processus protégé'); }); };
+  setTimeout(protect, 3000); setInterval(protect, 60000);
   if (config.mobile && config.mobile.enabled && !TEST) pont.start(pontOpts); // Compagnon iPhone activé dans les Paramètres
   if (TEST) runTest();
 });

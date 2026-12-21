@@ -61,6 +61,14 @@
     '4. « HTTPS Certificates » activé dans la console Tailscale (page DNS).': '4. “HTTPS Certificates” enabled in the Tailscale console (DNS page).',
     'Tes conversations ne passent pas par Tailscale en clair : elles circulent chiffrées de ton iPhone à ton PC. Tout est aussi expliqué dans le bouton « Prérequis ».': 'Your conversations never pass through Tailscale unencrypted: they travel encrypted from your iPhone to your PC. Everything is also explained in the “Requirements” button.',
     // Sécurité
+    'fichier qui contournerait la sécurité : processus vital de Windows ou de NyroxDebrid': 'file that would bypass the protections: critical Windows or NyroxDebrid process',
+    'fichier qui contournerait la sécurité : {}': 'file that would bypass the protections: {}',
+    'Le script lancé touche à Windows, à ses réglages, arrête des processus ou cache ce qu’il fait : ton accord est demandé à chaque fois, même en mode « Sans restriction ».':
+      'The script being run touches Windows, its settings, stops processes or hides what it does: your approval is required every time, even in “Unrestricted” mode.',
+    'Réglage de Windows, service, tâche planifiée, compte ou droits administrateur : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».':
+      'Windows setting, service, scheduled task, account or administrator rights: NyroxDebrid requires your approval every time, even in “Unrestricted” mode.',
+    'Arrêt d’un ou plusieurs processus dont le nom n’est pas écrit clairement (numéro, variable, filtre ou joker) : ton accord est demandé à chaque fois, même en mode « Sans restriction ».':
+      'Stopping one or more processes whose name isn’t clearly written (number, variable, filter or wildcard): your approval is required every time, even in “Unrestricted” mode.',
     'Commande masquée ou relancée dans un autre interpréteur (encodée, assemblée, Invoke-Expression…) : NyroxDebrid ne peut pas vérifier ce qu’elle fait réellement, ton accord est donc demandé à chaque fois, même en mode « Sans restriction ».':
       'Masked command or command relaunched in another shell (encoded, assembled, Invoke-Expression…): NyroxDebrid cannot check what it really does, so your approval is required every time, even in “Unrestricted” mode.',
     'Le partage invité est désactivé sur ce PC.': 'Guest sharing is disabled on this PC.', 'origine refusée': 'origin refused',
@@ -146,8 +154,8 @@
     'Demande annulée': 'Request cancelled', 'En attente de votre accord': 'Waiting for your approval',
     '🧠 L’IA veut modifier sa mémoire : elle s’en souviendra dans toutes les prochaines sessions. Ton accord est demandé à chaque fois.':
       '🧠 The AI wants to change its memory: it will remember this in all future sessions. Your approval is required every time.',
-    'Action dans un dossier sensible du système (Windows, Program Files…) : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».':
-      'Action in a sensitive system folder (Windows, Program Files…): NyroxDebrid requires your approval every time, even in “Unrestricted” mode.',
+    'Action dans un dossier sensible (Windows, Program Files, programme NyroxDebrid…) : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».':
+      'Action in a sensitive folder (Windows, Program Files, the NyroxDebrid program itself…): NyroxDebrid requires your approval every time, even in “Unrestricted” mode.',
     '🛡 Action bloquée par la protection du système ({}) : NyroxDebrid ne laisse jamais l’IA toucher à cette zone.':
       '🛡 Action blocked by system protection ({}): NyroxDebrid never lets the AI touch this area.',
     "disques, partitions ou démarrage de l'ordinateur": 'disks, partitions or computer startup', 'sauvegardes et données du système': 'backups and system data',

@@ -63,8 +63,9 @@ const EDITS = new Set(['Write', 'Edit']);
 // Une petite IA peut ignorer une consigne écrite : ces blocages sont faits par le code, pas par l'IA.
 const ENV = process.env;
 const SYS_DRIVE = (ENV.SystemDrive || 'C:').toLowerCase();
-const norm = (p) => path.resolve(String(p)).toLowerCase().replace(/[\\/]+$/, '');
+const norm = (p) => path.resolve(String(p)).toLowerCase().replace(/\//g, '\\').replace(/^\\\\[?.]\\(?:unc\\(?=[^\\]+\\[a-z]\$))?/, (m) => m.includes('unc') ? '\\\\' : '').replace(/^\\\\[^\\]+\\([a-z])\$/, '$1:').replace(/[. ]+(?=\\|$)/g, '').replace(/[\\/]+$/, '');
 const PROTECTED_DIRS = [
+  __dirname, // le programme lui-même : l'IA ne peut pas retirer ses propres garde-fous sans accord
   ENV.SystemRoot || ENV.windir || 'C:\\Windows', ENV.ProgramFiles || 'C:\\Program Files', ENV['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
   ENV.ProgramW6432 || 'C:\\Program Files', path.join(ENV.ProgramData || 'C:\\ProgramData', 'Microsoft'),
   ...['Boot', 'Recovery', 'EFI', 'System Volume Information', '$Recycle.Bin', '$WinREAgent'].map(d => SYS_DRIVE + '\\' + d),
@@ -76,6 +77,7 @@ function protectedText(p) {
   const n = norm(p);
   if (/^[a-z]:$/.test(n)) return true;
   if (path.dirname(n) === SYS_DRIVE + '\\') return true;
+  if (/\\nyroxdebrid\\(profil|llama)(\\|$)/.test(n)) return true; // réglages de l'app (mode de permission) et moteur des IA
   return PROTECTED_DIRS.some(d => n === d || n.startsWith(d + '\\'));
 }
 // Commandes interdites (raison affichée à l'utilisateur et à l'IA)
@@ -85,22 +87,120 @@ const DANGER = [
   [/\breg(\.exe)?\s+(delete|add|import|load|unload|restore)\s+"?(hklm|hkey_local_machine|hkcr|hkey_classes_root|hku|hkey_users)\b/i, 'registre de Windows'],
   [/\b(remove-item|ri|set-itemproperty|sp|new-itemproperty|remove-itemproperty|rp|new-item|ni|set-item|si|rename-itemproperty)\b[^|;\n]*\b(hklm|hkcr|hku|registry::hkey_local_machine)\b/i, 'registre de Windows'],
   [/\bset-mppreference\b[^|;\n]*-disable|\badd-mppreference\b[^|;\n]*-exclusion|\bnetsh\b[^|;\n]*\b(firewall|advfirewall)\b[^|;\n]*\b(off|disable)\b|\bset-netfirewallprofile\b[^|;\n]*-enabled\s+(false|\$false|0)/i, 'antivirus ou pare-feu'],
-  [/\b(stop-process|spps|kill|taskkill)\b[^|;\n]*\b(csrss|lsass|winlogon|wininit|smss|services|svchost|msmpeng|nyroxdebrid|electron)\b/i, 'processus vital de Windows ou de NyroxDebrid'],
   [/\b(takeown|icacls|cacls|set-acl)\b/i, 'droits d\'accès aux fichiers'],
   [/\b(stop-computer|restart-computer)\b|\bshutdown(\.exe)?\s+[\/-][srpfh]/i, 'arrêt ou redémarrage de l\'ordinateur'],
-  [/-verb\s+["']?runas\b|\brunas(\.exe)?\s/i, 'droits administrateur'],
+  [/-verb[\s:]+["']?runas\b|["']runas["']|\brunas(\.exe)?\s/i, 'droits administrateur'],
   [/\b(remove-item|ri|rm|del|erase|rd|rmdir)\b[^|;\n]*\s["']?[a-z]:[\\/]?["']?(\s|;|$|\*)/i, 'suppression d\'un disque entier'],
 ];
-const MODIFY = /\b(remove-item|ri|rm|del|erase|rd|rmdir|move-item|mi|mv|move|rename-item|rni|ren|set-content|sc|add-content|ac|out-file|clear-content|clc|copy-item|cpi|cp|copy|xcopy|robocopy|new-item|ni|mkdir|md|expand-archive|set-itemproperty|invoke-webrequest|iwr|start-bitstransfer)\b|>{1,2}/i;
-const SYS_REF = /\$env:(windir|systemroot|programfiles|programdata|systemdrive)|%(windir|systemroot|programfiles|programdata|systemdrive)%|[a-z]:[\\/]+(windows|program files|programdata[\\/]+microsoft|boot|recovery|efi)\b|\bsystem32\b|\bsyswow64\b/i;
-function commandDanger(cmd) {
-  const c = String(cmd || '');
-  for (const [re, why] of DANGER) if (re.test(c)) return why;
+// Arrêt d'un processus : toutes les façons de le faire (tube « Get-Process x | Stop-Process », méthode .Kill(), wmic, numéro…)
+const KILL = /\b(stop-process|spps|kill|taskkill|tskill|pskill)\b|\.kill\(|closemainwindow|\bterminate\b|\bwmic\b[^\n]*\bdelete\b/i;
+// nom d'un processus vital (jokers compris : nyrox*), mais pas un simple dossier du même nom dans un chemin
+const VITAL = /(?<![\w\\\/.-])(csrss|lsass|winlogon|wininit|smss|services|svchost|msmpeng|nyrox[\w-]*|llama-s[\w-]*|electron)(?![\w\\\/-])/i;
+const VITAL_WHY = 'processus vital de Windows ou de NyroxDebrid';
+const KILL_BLIND = 'Arrêt d’un ou plusieurs processus dont le nom n’est pas écrit clairement (numéro, variable, filtre ou joker) : ton accord est demandé à chaque fois, même en mode « Sans restriction ».';
+// pids : processus de NyroxDebrid et de son moteur en ce moment (opts.ownPids)
+function killsVital(c, pids = []) {
+  if (/--quit\b/i.test(c) && /nyroxdebrid/i.test(c)) return true;
+  return KILL.test(c) && (VITAL.test(c) || (c.match(/\b\d+\b/g) || []).some(n => pids.includes(+n)));
+}
+const killsBlind = (c) => /nyroxdebrid-setup[\w.-]*\.exe/i.test(c) || (KILL.test(c) && /[$*?]|\b(get-process|gps|ps)\s*\||(-id|[\\/]pid)\s*:?\s*\d|\bkill\s+\d/i.test(c));
+function commandDanger(cmd, pids) {
+  const c = flatten(cmd);
+  if (killsVital(c, pids)) return VITAL_WHY;
+  const raw = c === cmd ? c : String(cmd || ''); // les deux formes : « / » (shutdown /s) devient « \ » une fois remis à plat
+  for (const [re, why] of DANGER) if (re.test(c) || re.test(raw)) return why;
   return null;
 }
 // Dossiers sensibles (Windows, Program Files…) : pas bloqués, mais l'accord de l'utilisateur est exigé à chaque fois, quel que soit le mode.
-const SENSITIVE = 'Action dans un dossier sensible du système (Windows, Program Files…) : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».';
-const commandSensitive = (cmd) => SYS_REF.test(String(cmd || '')) && MODIFY.test(String(cmd || ''));
+const SENSITIVE = 'Action dans un dossier sensible (Windows, Program Files, programme NyroxDebrid…) : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».';
+// Commande remise à plat avant tout contrôle : accents graves et ^ d'échappement, ${env:x}, "/", morceaux de texte collés
+// ("C:\Win"+"dows") et variables simples ($d="C:\Windows"; … $d) ne servent plus à cacher une cible.
+function flatten(cmd) {
+  let c = String(cmd || '').replace(/[–—―]/g, '-').replace(/[“”„]/g, '"').replace(/[‘’‚‛]/g, "'").replace(/[`^]/g, '').replace(/\$\{([\w:]+)\}/g, '$$$1').replace(/\//g, '\\').replace(/(["'])\s*\+\s*(["'])/g, '');
+  for (const [, name, val] of c.matchAll(/\$(\w+)\s*=\s*["']([^"'\n]*)["']/g)) c = c.replace(new RegExp('\\$' + name + '\\b(?!\\s*=)', 'gi'), () => val);
+  return c;
+}
+// Zones du système, sous toutes leurs formes : chemin, nom court (PROGRA~1), joker, partage C$, variable, registre de la machine
+const SYS_REF = new RegExp([
+  /[a-z][:$]\\+(windows|win\w*[*?~]|program files|progra\w*[*?~]|programdata\\+microsoft|boot|recovery|efi|system volume information|\$recycle)/,
+  /\\(mnt\\)?[a-z]\\(windows|program files|programdata)\b/, // WSL, Git Bash : /mnt/c/Windows, /c/Windows
+  /[$%](env:)?(windir|systemroot|programfiles|programw6432|commonprogram|programdata|allusersprofile|systemdrive|pshome)/, /\benv:\\?(windir|systemroot|program|systemdrive)/,
+  /\bsystem32\b|\bsyswow64\b|globalroot|\\\\\.\\/, /\.\.\\(windows|program files|win\w*[*?~]|progra\w*[*?~])/, /(getfolderpath\(\s*["']?|specialfolder\]?::)(\[[^\]]*\]::)?(windows|system|program|common)|systemdirectory|programs\\nyroxdebrid|nyroxdebrid\\+(profil|llama)\b/,
+  /\bhklm\b|\bhkcr\b|\bhku\b|hkey_(local_machine|classes_root|users)|localmachine|currentversion\\+run/,
+  /(^|[\s"'=(,;])[a-z]:\\*\*?["']?(?=\s|$|[|;,)])/, // racine d'un disque seule (cd C:\ puis chemins relatifs, Get-ChildItem C:\ | …)
+].map(r => r.source).join('|'), 'i');
+// Lecture reconnue : chaque commande de la ligne est dans cette liste, sans redirection vers un fichier ni méthode qui modifie
+const READERS = /^(get-(?!.*(clear|remove))[\w-]+|select-\w+|sort-object|where-object|where(\.exe)?|\?|foreach-object|%|measure-\w+|format-\w+|out-(string|host|null)|test-\w+|resolve-path|split-path|join-path|convert(to|from)-\w+|compare-object|group-object|write-(output|host)|echo|dir|ls|gci|gc|cat|type|gi|gp|gm|sls|select|sort|measure|ft|fl|cd|sl|chdir|set-location|push-location|pop-location|findstr(\.exe)?|tree(\.com)?|reg(\.exe)? query|if|else|elseif|foreach|for|while|switch|try|catch|finally|return|param|in|not)$/i;
+const MUTATES = />{1,2}(?!\s*(\$null\b|nul\b|&\d))|(foreach-object|%)\s+["']?(delete|move|copy|kill|replace|set|encrypt)|(::|\.)(delete|create|write|append|copy|move|replace|set|open|encrypt|decrypt|extract|start|load)\w*\s*\(|\bdel(ete)?\b/i;
+function readOnlyCmd(c) {
+  // script ou programme lancé par son chemin (& "x.bat", . x.ps1, .\x.bat) : on ne sait pas ce qu'il fait
+  if (MUTATES.test(c) || /&\s*["'$]|(^|[|;&\n({])\s*\.\s+\S/.test(c)) return false;
+  // textes ignorés, sauf "… $(commande) …" qui exécute son contenu
+  const bare = c.replace(/'[^']*'/g, '""').replace(/"[^"]*"/g, t => t.includes('$(') ? t.slice(1, -1).replace(/^[^$]*/, '') : '""');
+  return bare.split(/[|;\n{}()&]+/).map(p => p.trim().replace(/^\$[^=|]*?=\s*/, '')).filter(Boolean).every(p => {
+    if (/^["'$@\[\]\-+,\d]|^\.\w+$/.test(p)) return true; // valeur, variable, option ou propriété : pas une commande
+    const w = p.split(/\s+/); return READERS.test(w[0]) || READERS.test(w.slice(0, 2).join(' '));
+  });
+}
+// programme lancé par son chemin (& "C:\Program Files\Git\bin\git.exe" …) : normal, ce sont ses arguments qui comptent
+const stripExe = (c) => c.replace(/(^|[|;&\n({=]\s*)&?\s*(["'])[a-z]:\\[^"'\n]*?\.exe\2/gi, '$1 programme').replace(/(^|[|;&\n({=]\s*)&?\s*[a-z]:\\[^\s"'|;]*\.exe/gi, '$1 programme');
+// texte fabriqué pendant l'exécution ([char]67, -f, -join, -replace…) puis utilisé par une commande qui efface ou déplace : cible inconnue
+const BUILT = /\[char\b|\s-(join|f|replace)\s|\.(replace|substring|insert|remove)\(|\[array\]::reverse|\[-?\d+\s*\.\.\s*-?\d+\]/i;
+const ERASE = /(^|[\s|;({])(remove-item|ri|rm|del|erase|rd|rmdir|move-item|mi|mv|move|rename-item|rni|ren)(\s|$)/i;
+// chemins écrits dans la commande : le vrai emplacement compte (jonction ou lien vers un dossier du système)
+const realProtected = (c, cwd) => (c.match(/(?:[a-z]:|\.{1,2})?\\?[^\s"'|;,(){}=]*\\[^\s"'|;,(){}]*/gi) || []).some(p => { const n = norm(realish(path.resolve(cwd || '.', p))); return PROTECTED_DIRS.some(d => n === d || n.startsWith(d + '\\')); });
+const commandSensitive = (cmd, cwd) => {
+  const c = stripExe(flatten(cmd));
+  if (readOnlyCmd(c)) return false;
+  return SYS_REF.test(c) || (!!cwd && protectedPath(cwd)) || (BUILT.test(c) && ERASE.test(c)) || realProtected(c, cwd);
+};
+// Réglages de Windows, services, tâches planifiées, comptes, élévation de droits : accord demandé à chaque fois
+const ADMIN = new RegExp([
+  /\b(sudo|gsudo|psexec(64)?|manage-bde|dism|sfc|pnputil|regedit|regsvr32|rundll32|mshta|installutil|wusa|fsutil|subst|msiexec|takeown)(\.exe)?\s/,
+  /\bschtasks(\.exe)?\s[^|;\n]*[\\-](create|change|delete|run|end)\b/, /\breg(\.exe)?\s+(import|load|unload|restore)\b/,
+  /\bsc(\.exe)?\s+(create|config|delete|stop|start|pause|failure|sdset)\b/, /\bnet1?(\.exe)?\s+(stop|start|user|localgroup|accounts|share)\b/,
+  /\b(new|set|stop|start|restart|suspend|resume|remove)-service\b/, /\b(register|unregister|set|start|stop|new|enable|disable)-scheduled\w+/,
+  /\b(new|set|remove|enable|disable|add|rename)-local(user|group)\w*/, /\b(new|set|remove|enable|disable)-netfirewall\w+/, /\b(enable|disable|suspend|lock|unlock)-bitlocker\w*/,
+  /\b(enable|disable)-(computerrestore|windowsoptionalfeature|netadapter|pnpdevice)\b/, /\bset-executionpolicy\b/, /\bnew-psdrive\b/, /win32shutdown/,
+].map(r => r.source).join('|'), 'i');
+const ADMIN_REASON = 'Réglage de Windows, service, tâche planifiée, compte ou droits administrateur : NyroxDebrid exige ton accord à chaque fois, même en mode « Sans restriction ».';
+// ---------- Scripts et programmes écrits par l'IA ----------
+// Une IA a coupé l'app en écrivant l'ordre interdit dans un fichier (outil Write), puis en lançant ce fichier. Donc :
+// 1. un fichier exécutable qui contient un ordre interdit n'est JAMAIS écrit (Write, Edit) ; 2. il est relu avant d'être lancé.
+const EXEC_EXT = '(?:ps1|psm1|psd1|bat|cmd|vbs|vbe|wsf|hta|py|pyw|js|cjs|mjs|ts|cs|vb|c|cpp|go|rs|rb|pl|php|lua|ahk|au3|sh|reg|xml|lnk|url|jse|ini|inf|scr|com|msh)';
+const isExec = (f) => new RegExp('\\.' + EXEC_EXT + '[. ]*(:|$)', 'i').test(f);
+// ordre interdit dans un texte : cherché par groupes de 4 lignes (dans un vrai programme, « kill » et « NyroxDebrid » peuvent
+// se trouver à des endroits sans rapport ; dans ce cas l'accord est demandé au lancement, voir scriptAsk)
+function textDanger(text, pids) {
+  if (!text || !commandDanger(text, pids)) return null;
+  for (const t of [text, flatten(text)]) { const l = t.split('\n'); for (let i = 0; i < l.length; i++) { const w = commandDanger(l.slice(i, i + 4).join('\n'), pids); if (w) return w; } }
+  return null;
+}
+// contenu des scripts lancés par une commande, et des scripts qu'ils lancent (3 niveaux)
+function scriptText(cmd, cwd, depth = 3, seen = new Set()) {
+  const re = new RegExp(`"[^"\\n]+\\.${EXEC_EXT}"|'[^'\\n]+\\.${EXEC_EXT}'|[^\\s"'|;,(){}=]+\\.${EXEC_EXT}\\b`, 'gi');
+  let out = '';
+  for (const f of (String(cmd || '').match(re) || []).slice(0, 20)) {
+    try {
+      const p = path.resolve(cwd || '.', f.replace(/^["']|["']$/g, ''));
+      if (seen.has(p) || seen.size > 20) continue; seen.add(p);
+      if (fs.statSync(p).size > 300000) continue;
+      const b = fs.readFileSync(p), t = b.includes(0) ? b.toString('utf16le') : b.toString('utf8');
+      out += '\n' + t + (depth > 1 ? scriptText(t, path.dirname(p), depth - 1, seen) : '');
+    } catch {}
+  }
+  return out;
+}
+// moyens de cacher un ordre dans un programme : API Windows appelées directement, texte décodé à l'exécution, touches simulées
+const HIDDEN = /terminateprocess|ntsuspendprocess|exitwindows|sendkeys|b64decode|frombase64|atob\(|fromcharcode|marshal\.loads|["']base64["']/i;
+const SCRIPT_REASON = 'Le script lancé touche à Windows, à ses réglages, arrête des processus ou cache ce qu’il fait : ton accord est demandé à chaque fois, même en mode « Sans restriction ».';
+const scriptAsk = (text, pids) => { if (!text) return null; const c = flatten(text); return (SYS_REF.test(stripExe(c)) && !readOnlyCmd(c)) || ADMIN.test(c + ' ') || killsBlind(c) || HIDDEN.test(c) || commandDanger(c, pids) ? SCRIPT_REASON : null; };
+const WRITE_WHY = 'fichier qui contournerait la sécurité : ';
+// Raison de demander l'accord même en « Sans restriction » (null : rien à signaler)
+function commandAsk(cmd, cwd) {
+  const c = flatten(cmd);
+  return commandSensitive(cmd, cwd) ? SENSITIVE : ADMIN.test(c + ' ') ? ADMIN_REASON : OPAQUE.test(String(cmd || '')) ? OPAQUE_REASON : killsBlind(c) ? KILL_BLIND : null;
+}
 // Commande impossible à analyser par le texte (encodée, assemblée, exécutée par Invoke-Expression ou relancée dans un autre
 // interpréteur) : la liste des interdits ne peut pas la juger, donc l'accord est demandé à chaque fois, même en « Sans restriction ».
 const OPAQUE = /\s-e(nc|ncodedcommand)?\s+[A-Za-z0-9+/=]{16,}|\b(invoke-expression|iex)\b|\[scriptblock\]::create|frombase64string|\.invoke\(|\b(powershell|pwsh|cmd)(\.exe)?\b[^|;\n]*\s[\/-](c|command|k|e|enc|encodedcommand|file)\b|[&.]\s*\(\s*["'$]|\$env:comspec/i;
@@ -321,7 +421,9 @@ const INTERRUPT_NOTE = "[Request interrupted by user] L'utilisateur a interrompu
 const SUMMARY_PROMPT = "Résume la conversation ci-dessus pour pouvoir la poursuivre sans elle : demandes de l'utilisateur, décisions prises, " +
   "fichiers et chemins concernés, résultats importants (chiffres, noms), travail en cours et prochaine étape. Sois complet mais concis, " +
   "en phrases courtes ou en liste. Réponds uniquement par le résumé.";
-const summaryItem = (s) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: `[Résumé automatique de la conversation précédente, fait pour libérer de la mémoire]\n\n${s}` }] } });
+const SUMMARY_TAG = '[Résumé automatique de la conversation précédente, fait pour libérer de la mémoire]';
+const ASKED_TAG = "## Demande en cours de l'utilisateur (texte exact)\n";
+const summaryItem = (s) => ({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: `${SUMMARY_TAG}\n\n${s}` }] } });
 const isToolResults = (it) => it.type === 'user' && Array.isArray(it.message && it.message.content) && it.message.content.length > 0 && it.message.content.every(b => b.type === 'tool_result');
 function itemTokens(it) {
   const c = it.message && it.message.content;
@@ -463,19 +565,17 @@ class Moteur extends EventEmitter {
     const text = typeof message.content === 'string' ? message.content : (message.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
     if (/^\s*\/compact\b/.test(text)) return this.compact({ auto: false });
     if (/^\s*\/clear\b/.test(text)) {
-      this.items = [];
+      this.items = []; this.real = null; this.compactedAt = null;
       if (this.file) await fsp.appendFile(this.file, JSON.stringify({ type: 'clear', sessionId: this.sessionId, timestamp: new Date().toISOString() }) + '\n').catch(() => {}); this.emitEv({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', post_tokens: 0 } }); return { text: '' }; }
     await this.save({ type: 'user', message: { role: 'user', content: message.content } });
-    let steps = 0, last = '', retried = false, compactedAt = null;
+    let steps = 0, last = '', retried = false;
     // après une note écrite ou retirée de la mémoire, l'étape suivante n'a rien à réfléchir : réponse directe (plus rapide)
     let noThink = false;
     this.reviewAt = null;
     while (steps < MAX_STEPS) {
       steps++;
-      // un seul résumé automatique par message, sauf si la conversation a encore beaucoup grandi depuis (évite les résumés en série)
-      if (this.o.ctx && this.estimate() > this.o.ctx * 0.75 && (compactedAt === null || this.estimate() - compactedAt > this.o.ctx * 0.2)) {
-        await this.compact({ auto: true }); compactedAt = this.estimate();
-      }
+      // jamais deux résumés de suite, même d'un message à l'autre : il faut que la conversation ait nettement grandi depuis le dernier
+      if (this.o.ctx && this.estimate() > this.o.ctx * 0.75 && (this.compactedAt == null || this.estimate() - this.compactedAt > this.o.ctx * 0.15)) await this.compact({ auto: true });
       let a;
       try { a = await this.callModel(undefined, { think: !noThink }); }
       catch (e) {
@@ -493,7 +593,11 @@ class Moteur extends EventEmitter {
       const amsg = { id: a.id, role: 'assistant', model: this.model, content, usage: { input_tokens: a.usage } };
       this.emitEv({ type: 'assistant', message: amsg, parent_tool_use_id: null, session_id: this.sessionId });
       await this.save({ type: 'assistant', message: amsg });
-      if (a.usage > 0) this.real = { tokens: a.usage, len: this.items.length }; // taille réelle mesurée par le moteur
+      retried = false;
+      if (a.usage > 0) { // taille réelle mesurée par le moteur ; elle corrige aussi l'estimation (this.k) utilisée après un résumé
+        this.k = Math.min(1.5, Math.max(0.5, a.usage / this.rawTokens(this.items)));
+        this.real = { tokens: a.usage, len: this.items.length };
+      }
       if (!a.calls.length) {
         // expert : une seule relecture critique (consigne envoyée au modèle, jamais enregistrée dans la session)
         if (this.thinkLevel() === 'expert' && this.reviewAt === null && a.text) { this.reviewAt = this.items.length; continue; }
@@ -602,7 +706,7 @@ class Moteur extends EventEmitter {
       // vrai chemin (liens et jonctions suivis) : un lien dans un dossier permis ne mène pas ailleurs sans accord
       const f = realish(path.resolve(this.cwd, String(input.file_path || ''))).toLowerCase();
       // le fichier de la mémoire ne se modifie que par les outils memoire_* (validés un par un)
-      if (path.basename(f) !== 'memoire.json' && (this.o.allowDirs || []).some(d => f.startsWith(realish(d).toLowerCase() + path.sep))) return false;
+      if (path.basename(f) !== 'memoire.json' && (this.o.allowDirs || []).some(d => { const r = realish(d).toLowerCase(); return f === r || f.startsWith(r + path.sep); })) return false;
       return !['acceptEdits', 'auto'].includes(this.mode);
     }
     return true;
@@ -620,6 +724,13 @@ class Moteur extends EventEmitter {
       } }).get(request_id));
     });
   }
+  // Write / Edit : le fichier tel qu'il serait après l'écriture
+  writeDanger(name, i, pids) {
+    let text = String(i.content ?? i.new_string ?? ''), before = '';
+    if (name === 'Edit') { try { before = fs.readFileSync(abs(this.cwd, i.file_path), 'utf8'); text = i.replace_all ? before.split(String(i.old_string)).join(text) : before.replace(String(i.old_string), () => text); } catch {} }
+    const why = textDanger(text, pids);
+    return why && !textDanger(before, pids) ? WRITE_WHY + why : null; // déjà présent avant (programme existant) : pas du fait de l'IA
+  }
   async runTool(tc) {
     const { name } = tc;
     let input = tc.input || {};
@@ -636,10 +747,13 @@ class Moteur extends EventEmitter {
       }
     }
     // garde-fous : vérifiés avant tout, y compris en mode « Sans restriction »
-    const danger = name === 'PowerShell' ? commandDanger(input.command) : null;
+    const script = name === 'PowerShell' ? scriptText(input.command, this.cwd) : '';
+    const pids = this.o.ownPids ? this.o.ownPids() : [];
+    const danger = name === 'PowerShell' ? commandDanger(input.command, pids) || textDanger(script, pids)
+      : EDITS.has(name) && isExec(String(input.file_path || '')) ? this.writeDanger(name, input, pids) : null;
     if (danger) { this.emitEv({ type: 'system', subtype: 'blocked', tool: name, reason: danger }); return { content: blocked(danger).message, is_error: true }; }
     const sensitive = (EDITS.has(name) && protectedPath(abs(this.cwd, input.file_path || '')))
-      || (name === 'PowerShell' && commandSensitive(input.command)) || (name === 'PowerShell' && OPAQUE.test(String(input.command || '')) && OPAQUE_REASON);
+      || (name === 'PowerShell' && (commandAsk(input.command, this.cwd) || scriptAsk(script, pids)));
     if (this.mode === 'plan' && !READ_ONLY.has(name)) return { content: "Mode « plan » : aucune modification n'est permise. Présente ton plan à l'utilisateur.", is_error: true };
     // mémoire : note vérifiée (doublon, secret, taille…) avant de déranger l'utilisateur, puis validée par lui à chaque fois
     // mémoire : lue seulement à la demande de l'IA, avec l'accord de l'utilisateur à chaque fois (jamais de rappel automatique)
@@ -660,7 +774,9 @@ class Moteur extends EventEmitter {
         else if (s.type === 'addRules' && !this.o.sandbox) for (const rule of s.rules || []) this.always.add(rule.toolName); // invité : jamais « toujours autoriser »
       }
     }
-    try { const out = await this.tool(name, input, tc.id); return { content: Array.isArray(out) ? out : clip(out) }; }
+    // un seul résultat n'occupe jamais plus d'un cinquième de la mémoire de conversation (≈ 3 caractères par token)
+    const max = Math.min(MAX_OUT, Math.floor((this.o.ctx || 32768) * 0.6));
+    try { const out = await this.tool(name, input, tc.id); return { content: Array.isArray(out) ? out.map(x => x.type === 'text' ? { ...x, text: clip(x.text, max) } : x) : clip(out, max) }; }
     catch (e) { return { content: e.message, is_error: true }; }
   }
   async tool(name, i, toolId) {
@@ -794,22 +910,23 @@ class Moteur extends EventEmitter {
       for (let i = this.real.len; i < items.length; i++) n += itemTokens(items[i]);
       return n;
     }
-    let n = Math.ceil(((this.o.systemPrompt || '').length + JSON.stringify(this.tools || TOOLS).length) / 3);
-    for (const it of items) n += itemTokens(it);
-    return n;
+    return Math.ceil(this.rawTokens(items) * (this.k || 1));
   }
+  baseTokens() { return Math.ceil(((this.o.systemPrompt || '').length + JSON.stringify(this.tools || TOOLS).length) / 3); }
+  rawTokens(items) { return items.reduce((n, it) => n + itemTokens(it), this.baseTokens()); }
   // Allègement instantané (sans IA) des anciens messages : longs résultats d'outils raccourcis, anciennes images retirées
   shrinkOld(keep = 4) {
     for (let i = 0; i < this.items.length - keep; i++) {
       const it = this.items[i], c = it.message && it.message.content;
       if (Array.isArray(c)) this.items[i] = { ...it, message: { ...it.message, content: c.filter(x => x.type !== 'thinking').map(shrinkBlock) } };
     }
+    this.real = null; // la taille mesurée ne correspond plus : estimation jusqu'au prochain appel
   }
   // Appel court à l'IA, sans réflexion ni outils, sans rien afficher (résumés)
   async quickChat(messages) {
     const resp = await fetch(this.o.engineUrl + '/api/chat', {
       method: 'POST', signal: this.ctrl.signal,
-      body: JSON.stringify({ model: this.model, messages, stream: false, think: false, keep_alive: '30m', options: { ...(this.o.ctx ? { num_ctx: this.o.ctx } : {}), num_predict: 1500, temperature: 0.3 } }),
+      body: JSON.stringify({ model: this.model, messages, stream: false, think: false, keep_alive: '30m', options: { ...(this.o.ctx ? { num_ctx: this.o.ctx } : {}), num_predict: Math.min(1500, Math.floor((this.o.ctx || 32768) * 0.1)), temperature: 0.3 } }),
     });
     const j = await resp.json().catch(() => ({}));
     if (j.error) throw new Error(j.error);
@@ -818,17 +935,17 @@ class Moteur extends EventEmitter {
   // Résumé d'une partie de la conversation, par morceaux qui tiennent dans la mémoire de l'IA
   async summarize(items) {
     const budget = Math.floor((this.o.ctx || 32768) * 0.55);
-    let summary = '', chunk = [];
+    let summary = '', chunk = [], size = 0;
     const flush = async () => {
       const msgs = [{ role: 'system', content: 'Tu résumes des conversations entre un utilisateur et une IA assistante, dans la langue de la conversation.' },
         ...(summary ? [{ role: 'user', content: `Résumé de la conversation jusqu'ici :\n\n${summary}` }, { role: 'assistant', content: 'Compris.' }] : []),
         ...toEngine(chunk), { role: 'user', content: SUMMARY_PROMPT }];
       summary = await this.quickChat(msgs) || summary;
-      chunk = [];
+      chunk = []; size = 0;
     };
     for (const it of items) {
-      if (chunk.length && this.estimate(chunk) + itemTokens(it) > budget) await flush();
-      chunk.push(it);
+      if (chunk.length && size + itemTokens(it) > budget) await flush();
+      chunk.push(it); size += itemTokens(it);
     }
     if (chunk.length) await flush();
     return summary;
@@ -840,23 +957,28 @@ class Moteur extends EventEmitter {
     this.emitEv({ type: 'system', subtype: 'status', status: 'compacting' });
     const before = this.estimate();
     this.shrinkOld(4);
-    const done = (post) => { this.emitEv({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: auto ? 'auto' : 'manual', pre_tokens: before, post_tokens: post } }); return { text: '' }; };
+    const done = (post) => { this.compactedAt = post; this.emitEv({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: auto ? 'auto' : 'manual', pre_tokens: before, post_tokens: post } }); return { text: '' }; };
     // l'allègement instantané suffit (anciens résultats d'outils raccourcis) : pas de résumé, donc pas d'attente
-    if (auto && !force && this.estimate() < ctx * 0.65) return done(this.estimate());
-    // fin de conversation gardée intacte : la moitié de la mémoire (avant : 25 %). Seule la partie la plus ancienne est résumée :
-    // résumé ~3 fois plus court à produire (il relisait jusqu'à 75 % du contexte, plusieurs minutes sur un gros modèle) et plus rare.
+    if (auto && !force && this.estimate() < ctx * 0.5) return done(this.estimate());
+    // fin de conversation gardée intacte. Consignes + résumé + fin gardée tiennent dans la moitié de la mémoire : le prochain
+    // résumé est donc loin (les consignes n'étaient pas comptées : le seuil était retouché aussitôt, d'où des résumés en série).
+    const k = this.k || 1, keep = Math.max(ctx * 0.25, ctx * 0.5 - this.baseTokens() * k - 1500) / k;
     let split = this.items.length, acc = 0;
-    while (split > 0 && acc + itemTokens(this.items[split - 1]) <= ctx * 0.5) { split--; acc += itemTokens(this.items[split]); }
+    while (split > 0 && acc + itemTokens(this.items[split - 1]) <= keep) { split--; acc += itemTokens(this.items[split]); }
     if (split === 0 && this.items.length > 1) split = 1;
     while (split < this.items.length && isToolResults(this.items[split])) split++;
     const old = this.items.slice(0, split), tail = this.items.slice(split);
     if (!old.length) return done(this.estimate());
-    const summary = await this.summarize(old);
+    let summary = await this.summarize(old.map(it => Array.isArray(it.message.content) ? { ...it, message: { ...it.message, content: it.message.content.map(shrinkBlock) } } : it));
+    // demande en cours reprise mot pour mot si elle fait partie de ce qui est résumé : l'IA ne perd pas le fil
+    const asked = (it) => it.type !== 'user' || isToolResults(it) ? '' : typeof it.message.content === 'string' ? it.message.content : (it.message.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+    let current = tail.some(asked) ? '' : asked(old.filter(asked).pop() || { type: '' });
+    if (current.startsWith(SUMMARY_TAG)) current = current.split(ASKED_TAG)[1] || ''; // déjà reprise par le résumé précédent
+    if (current) summary += `\n\n${ASKED_TAG}${clip(current, 4000)}`;
     this.items = [summaryItem(summary), ...tail];
-    this.real = null; // la taille mesurée ne correspond plus : estimation jusqu'au prochain appel
     if (this.file) { try { await fsp.appendFile(this.file, JSON.stringify({ type: 'compact', sessionId: this.sessionId, timestamp: new Date().toISOString(), summary, tail }) + '\n'); } catch {} }
     return done(this.estimate());
   }
 }
 
-module.exports = { Moteur, TOOLS, insideDir, setDesktop, _test: { protectedPath, OPAQUE, guestMode, commandDanger, fixDesktop, setDesktop } }; // _test : tests/securite.test.js
+module.exports = { Moteur, TOOLS, insideDir, setDesktop, _test: { protectedPath, OPAQUE, guestMode, commandDanger, commandAsk, killsBlind, fixDesktop, setDesktop } }; // _test : tests/securite.test.js

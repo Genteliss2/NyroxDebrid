@@ -2,6 +2,39 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.7] — 2026-12-21
+### Fixed
+- Automatic conversation summaries no longer run over and over. In a simulated session with large files (32k context),
+  28 summaries for 16 AI calls went down to 4, and tokens re-read for summaries from about 269,000 to 8,500. The current
+  request is kept word for word, and a single tool result can no longer fill more than about a fifth of the context.
+- "Failed to load image or audio file": a file that isn't a real image (a web page saved as .jpg, a cut download) blocked
+  the whole conversation. It is now replaced by a note for the AI; formats the engine can't read are converted to PNG.
+- Tool calls with a missing closing brace (for example image generation: "invalid JSON") are completed when every value is
+  whole and all required arguments are present. Cut values are still refused, so a truncated command or file is never used.
+### Changed
+- Image generation: a random lava lamp in the theme's colors while the image is being made, then a real, slower crossfade
+  into the image (the loading view used to be erased first, so the image seemed to pop up).
+### Security
+- Safety guards reversed: as soon as a command touches a system area (Windows, Program Files, machine registry, drive root),
+  only recognized read commands run freely; everything else requires approval, even in "Unrestricted" mode. Before, a list of
+  dangerous verbs was used, and 53 of 79 attack commands got through. Services, scheduled tasks, accounts, firewall and
+  administrator rights always require approval too, and so does changing NyroxDebrid's own program files.
+- Windows-level shield: NyroxDebrid and its engine can no longer be stopped, suspended or modified by a program without
+  administrator rights, whatever the method (command, script, other program). Task Manager still can.
+- The AI's Write/Edit tools could write anywhere in NyroxDebrid's data folder without approval, including the app's settings.
+  Now only its instructions file (IA.ma) and its session folders; settings and engine files always require approval.
+- The AI can no longer write a script or program that would stop NyroxDebrid or bypass its protections (Write and Edit), and
+  scripts launched by other scripts are checked too.
+- Built-in safety rules given to every AI, short and in English, so there is less text to read at the start of a session.
+- Scripts run by the AI (.ps1, .bat, .py, .js…) are read and checked before running.
+- The AI could still stop NyroxDebrid, its engine or a critical Windows process in roundabout ways (piping `Get-Process`
+  into `Stop-Process`, process number, `.Kill()`, `wmic`, `--quit`). These are now blocked in every mode. Stopping a process
+  whose name isn't clearly written (number, variable, filter, wildcard) always requires approval.
+### Added
+- `tests/bouclier.test.js`: real attempts to stop a shielded dummy process.
+- `tests/gardes.test.js`: more than 120 attack commands checked against the guards (never executed).
+- `tests/conversation.test.js`: summaries, tool arguments and images, with a fake AI engine.
+
 ## [2.5.6] — 2026-12-19
 ### Fixed
 - First launch of a model: when it slightly overflowed the graphics cards, the context was reduced one step at a time,

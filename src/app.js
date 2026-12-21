@@ -1958,10 +1958,46 @@ function createToolCard(tab, id, name, parentBody) {
   return card;
 }
 // ---------- Image générée par l'IA ----------
-// Pendant la génération : aperçu flou animé, purement décoratif. Ensuite l'image, montrée sans être enregistrée sur le PC.
+// Pendant la génération : lampe à lave, purement décorative. Ensuite l'image, montrée sans être enregistrée sur le PC.
+// Bulles au hasard : chauffées en bas elles montent, refroidies en haut elles redescendent, et fusionnent en se touchant.
+// Calculée sur une toute petite image agrandie (~100 px, 30 images/s) : la carte graphique reste libre pour la génération.
+function lavaLamp(box) {
+  const cv = h('canvas', 'gen-lava'), g = cv.getContext('2d'), rnd = (x, y) => x + Math.random() * (y - x);
+  const css = getComputedStyle(document.documentElement);
+  const rgb = (v) => { g.fillStyle = '#000'; g.fillStyle = css.getPropertyValue(v).trim(); const s = g.fillStyle; return s[0] === '#' ? hexRgb(s) : [0, 0, 0]; };
+  // deux ou trois teintes du thème tirées au hasard : chaque génération a la sienne
+  const tints = ['--accent', '--accent-2', '--violet', '--teal', '--blue'].sort(() => Math.random() - .5).slice(0, 3).map(rgb), bg = tints[0].map(x => x * .13);
+  const drops = Array.from({ length: 9 }, () => ({ x: rnd(.12, .88), y: rnd(.05, 1), r: rnd(.055, .135), v: 0, heat: rnd(-1, 1), pace: rnd(.6, 1.4), sway: rnd(0, 6.3), c: tints[Math.floor(Math.random() * tints.length)] }));
+  let W = 0, H = 0, px = null, last = 0, seen = false;
+  const step = (dt, t) => { for (const d of drops) {
+    d.heat = Math.max(-1, Math.min(1, d.heat + dt * d.pace * (d.y > .82 ? .55 : d.y < .18 ? -.55 : 0)));
+    d.v += dt * (-d.heat * .11 * d.pace - d.v * .8);
+    d.y = Math.max(-.04, Math.min(1.04, d.y + d.v * dt)); d.x = Math.max(.06, Math.min(.94, d.x + Math.sin(t * .23 * d.pace + d.sway) * .018 * dt));
+  } };
+  const draw = () => {
+    const k = (box.clientHeight / box.clientWidth) || 1, w = 100, hh = Math.max(40, Math.min(200, Math.round(100 * k)));
+    if (w !== W || hh !== H) { W = cv.width = w; H = cv.height = hh; px = g.createImageData(W, H); }
+    for (let j = 0, p = 0; j < H; j++) for (let i = 0; i < W; i++, p += 4) {
+      const x = i / W, y = j / H; let f = 0, s = 1e-9, r = 0, gr = 0, bl = 0;
+      for (const d of drops) { const dx = x - d.x, dy = (y - d.y) * k, q = d.r * d.r / (dx * dx + dy * dy + .0004), q2 = q * q; f += q; s += q2; r += q2 * d.c[0]; gr += q2 * d.c[1]; bl += q2 * d.c[2]; }
+      let e = Math.max(0, Math.min(1, (f - .82) / .36)); e = e * e * (3 - 2 * e); // bord doux de la bulle
+      const glow = Math.min(.34, f * .3), lit = .78 + .3 * (1 - y), m = e + (1 - e) * glow; // lueur autour, plus claire vers le haut
+      px.data[p] = bg[0] * (1 - m) + r / s * lit * m; px.data[p + 1] = bg[1] * (1 - m) + gr / s * lit * m; px.data[p + 2] = bg[2] * (1 - m) + bl / s * lit * m; px.data[p + 3] = 255;
+    }
+    g.putImageData(px, 0, 0);
+  };
+  const loop = (now) => {
+    if (cv.isConnected) seen = true; else if (seen) return; // retirée de la page : arrêt
+    requestAnimationFrame(loop);
+    if (now - last < 32 || document.hidden || !box.clientWidth) return;
+    step(Math.min(.05, (now - last) / 1000), now / 1000); last = now; draw();
+  };
+  if (reducedMotion()) requestAnimationFrame(draw); else requestAnimationFrame(loop);
+  return cv;
+}
 function genPlaceholder(el) {
   const box = h('div', 'gen-img loading');
-  box.append(h('div', 'gen-blobs'), h('div', 'gen-shine'), h('span', 'gen-label', 'Création de l’image…'));
+  box.append(lavaLamp(box), h('span', 'gen-label', 'Création de l’image…'));
   el.after(box);
   return box;
 }
@@ -1971,7 +2007,9 @@ function genShow(tab, m) {
   if (!box) { box = h('div', 'gen-img'); groupBody(tab).appendChild(box); }
   const img = new Image(); img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
   img.onload = () => {
-    box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`; box.innerHTML = '';
+    // la lave continue dessous pendant que l'image se dévoile, puis elle est retirée
+    const under = [...box.children]; if (under.length) { box.classList.add('reveal'); img.addEventListener('animationend', () => { under.forEach(x => x.remove()); box.classList.remove('reveal'); }, { once: true }); }
+    box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
     const save = h('a', 'gen-save'); save.appendChild(svg('dl')); save.title = 'Télécharger'; save.setAttribute('aria-label', 'Télécharger'); save.href = url; save.download = `${m.label ? 'capture' : 'image'}-${Date.now()}.${/jpe?g/.test(m.mime) ? 'jpg' : 'png'}`; // Windows demande où l'enregistrer
     box.append(img, save); box.classList.add('shown');
     scrollBottom(tab);

@@ -1155,19 +1155,16 @@ button.ghost svg { width: 15.5px; height: 15.5px; }
 html.mobile #btn-update, html.mobile #btn-tools, html.mobile #btn-req { display: none; } /* mises à jour et outils : sur le PC seulement */
 
 /* ---------- Image générée par l'IA ---------- */
-/* aperçu flou animé (décoratif) pendant la génération, puis l'image ; seules transform/opacity sont animées */
+/* lampe à lave (canvas, lavaLamp dans app.js) pendant la génération ; l'image se dévoile ensuite par-dessus, sans rien effacer avant */
 .gen-img { position: relative; width: min(100%, 420px); aspect-ratio: 1 / 1; margin: 8px 0 4px; border-radius: 14px; overflow: hidden;
   background: var(--panel-2); border: 1px solid var(--border); isolation: isolate; }
-.gen-img .gen-blobs { position: absolute; inset: -40%; filter: blur(38px); opacity: .85;
-  background: radial-gradient(closest-side at 30% 35%, rgba(var(--accent-rgb), .9), transparent),
-    radial-gradient(closest-side at 70% 30%, var(--violet), transparent), radial-gradient(closest-side at 55% 75%, var(--teal), transparent),
-    radial-gradient(closest-side at 25% 75%, var(--blue), transparent);
-  animation: genSpin 9s linear infinite, genBreath 3.2s var(--ease) infinite alternate; }
-.gen-img .gen-shine { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.22) 50%, transparent 65%);
-  transform: translateX(-100%); animation: genShine 2.4s var(--ease) infinite; }
+.gen-img .gen-lava { position: absolute; inset: 0; width: 100%; height: 100%; }
 .gen-img .gen-label { position: absolute; left: 12px; bottom: 10px; font-size: 12px; font-weight: 600; color: #fff;
   text-shadow: 0 1px 6px rgba(0,0,0,.5); animation: genPulse 1.6s var(--ease) infinite alternate; }
-.gen-img img { display: block; width: 100%; height: 100%; object-fit: cover; animation: genReveal .9s var(--ease); }
+.gen-img img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; animation: genReveal .9s var(--ease); }
+/* fondu régulier (--ease ferait presque tout le chemin au début : l'image semblerait surgir) */
+.gen-img.reveal img { animation: genReveal 2.2s cubic-bezier(.45, .05, .35, 1); }
+.gen-img.reveal .gen-label { animation: genLeave .7s var(--ease) forwards; }
 .gen-img .gen-save { position: absolute; right: 10px; bottom: 10px; width: 32px; height: 32px; border-radius: var(--radius-pill, 50%);
   display: flex; align-items: center; justify-content: center; background: var(--glass); backdrop-filter: blur(10px); color: var(--text);
   border: .5px solid var(--border-2); opacity: 0; transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--spring); }
@@ -1175,8 +1172,6 @@ html.mobile #btn-update, html.mobile #btn-tools, html.mobile #btn-req { display:
 .gen-img .gen-save:hover { transform: scale(1.06); }
 .gen-img .gen-save:focus-visible { outline: 2px solid var(--accent-2); }
 .gen-img:hover .gen-save, .gen-img .gen-save:focus-visible, html.mobile .gen-img .gen-save { opacity: 1; }
-@keyframes genSpin { to { transform: rotate(360deg); } }
-@keyframes genBreath { from { opacity: .6; } to { opacity: .95; } }
-@keyframes genShine { 60%, 100% { transform: translateX(100%); } }
 @keyframes genPulse { from { opacity: .55; } to { opacity: 1; } }
+@keyframes genLeave { to { opacity: 0; } }
 @keyframes genReveal { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }

@@ -80,6 +80,50 @@ const FILE_TYPES = { 0: 'F32', 1: 'F16', 2: 'Q4_0', 3: 'Q4_1', 7: 'Q8_0', 8: 'Q5
 // version de quantification lue dans un nom de fichier (« …-UD-Q4_K_XL.gguf », « ….Q4_K_M.gguf », « …-IQ4_XS-00001-of-00002.gguf »)
 const QUANT_RE = /((?:UD-)?(?:IQ\d[\w]*?|Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32))(?=\.gguf$|[-.])/i;
 
+// Arguments d'un appel d'outil : certains modèles oublient la fin (« } ») alors que toutes les valeurs sont complètes. On ajoute
+// alors ce qui manque. Jamais si le texte est coupé au milieu d'une valeur, si la réponse a atteint sa limite de longueur, ou
+// s'il manque un argument obligatoire : un fichier ou une commande tronqués ne doivent pas être exécutés ({ brut } → refus).
+function parseArgs(args, required = [], cut = false) {
+  try { return JSON.parse(args || '{}'); } catch {}
+  let inStr = false; const close = [];
+  for (let i = 0; i < args.length; i++) {
+    const c = args[i];
+    if (inStr) { if (c === '\\') i++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') close.push('}'); else if (c === '[') close.push(']');
+    else if (c === '}' || c === ']') close.pop();
+  }
+  if (!cut && !inStr && close.length) try {
+    const v = JSON.parse(args.replace(/[\s,]+$/, '') + close.reverse().join(''));
+    if (required.every(k => k in v)) return v;
+  } catch {}
+  return { brut: args };
+}
+// Images : llama.cpp lit PNG, JPEG, GIF, BMP et WebP, et refuse TOUTE la conversation si une seule image ne se décode pas
+// (« Failed to load image or audio file ») : page web enregistrée en .jpg, AVIF, téléchargement coupé… Le format est reconnu
+// d'après le contenu. Le reste (AVIF…) est converti par o.toPng ; une image impossible à lire devient un texte au lieu de bloquer la conversation.
+const NATIVE_IMG = /^(iVBORw0KGgo|\/9j\/|R0lGOD|Qk|UklGR)/;
+const pngCache = new Map();
+async function fixImages(messages, toPng, all = false) {
+  for (const m of messages) {
+    if (!m.images || !m.images.length) continue;
+    const ok = [];
+    for (const im of m.images) {
+      const b64 = String(im || '').replace(/^data:[^,]*,/, '');
+      if (!all && NATIVE_IMG.test(b64)) { ok.push(b64); continue; }
+      const key = require('crypto').createHash('sha1').update(b64).digest('hex');
+      if (!pngCache.has(key)) {
+        if (pngCache.size >= 20) pngCache.delete(pngCache.keys().next().value);
+        pngCache.set(key, b64 && toPng ? await toPng(b64).catch(() => null) : null);
+      }
+      const png = pngCache.get(key);
+      if (png) ok.push(png); else m.content = `${m.content || ''}\n[image illisible : fichier abîmé ou format non pris en charge]`.trim();
+    }
+    m.images = ok;
+  }
+  return messages;
+}
+
 module.exports = function createEngine(o) {
   // o : { port, innerPort, llamaDir, modelDirs(), downloadDir(), onEngine(evt), margin }
   const EXE = () => path.join(o.llamaDir, 'llama-server.exe');
@@ -342,7 +386,7 @@ Start-Sleep -Seconds 10 }`;
   function stopProc() {
     if (!cur) return;
     const c = cur; cur = null; clearTimeout(c.timer);
-    try { execFile('taskkill', ['/pid', String(c.proc.pid), '/T', '/F'], { windowsHide: true }, () => {}); } catch {}
+    try { c.proc.kill(); } catch {} // par son propre accès : taskkill est refusé par le bouclier
   }
   function keepAlive(ka) {
     if (!cur) return;
@@ -394,6 +438,7 @@ Start-Sleep -Seconds 10 }`;
       const keep = (d) => { tail = (tail + d).slice(-6000); };
       proc.stdout.on('data', keep); proc.stderr.on('data', keep);
       const me = { name: entry.name, ctx, proc, entry, sizeVram: 0, expires: null, timer: null, ramCap: null };
+      if (o.protect) o.protect(proc.pid);
       capRam(proc.pid, entry, (c) => { me.ramCap = c; }); // plafond ajusté en continu
       cur = me;
       proc.on('exit', () => { if (cur === me) { clearTimeout(me.timer); cur = null; } });
@@ -543,7 +588,7 @@ Start-Sleep -Seconds 10 }`;
     keepAlive(j.keep_alive);
     const id = String(++task), t0 = Date.now();
     const stream = j.stream !== false;
-    let content = '', thinking = '', usage = null, timings = null, calls = [];
+    let content = '', thinking = '', usage = null, timings = null, calls = [], cut = false;
     const line = (obj) => res.write(JSON.stringify({ model: cur ? cur.name : j.model, created_at: new Date().toISOString(), ...obj }) + '\n');
     // une passe vers llama-server (flux SSE OpenAI → morceaux au format Ollama)
     // mesures en direct pour le moniteur : lecture du prompt (prompt_progress) puis vitesse d'écriture (morceaux reçus)
@@ -565,6 +610,7 @@ Start-Sleep -Seconds 10 }`;
           if (x.timings) timings = x.timings;
           const pp = x.prompt_progress;
           if (pp && pp.total) live({ kind: 'progress', n: pp.processed, progress: pp.processed / pp.total, tps: pp.time_ms ? (pp.processed - (pp.cache || 0)) / (pp.time_ms / 1000) : 0, cached: pp.cache || 0 });
+          if (x.choices && x.choices[0] && x.choices[0].finish_reason === 'length') cut = true;
           const d = (x.choices && x.choices[0] && x.choices[0].delta) || {};
           if (d.content || d.reasoning_content) { if (!genT0) genT0 = Date.now(); genN++; if (genN > 3) live({ kind: 'gen', n: genN, tps: (genN - 1) / ((Date.now() - genT0) / 1000) }); }
           if (d.reasoning_content) { thinking += d.reasoning_content; if (stream) line({ message: { role: 'assistant', content: '', thinking: d.reasoning_content }, done: false }); }
@@ -578,8 +624,11 @@ Start-Sleep -Seconds 10 }`;
       }
       return null;
     };
-    const body = chatBody(j, cur && cur.entry, cur ? await samplingOf(cur.entry) : {});
-    const err = await pass(body);
+    const own = cur ? await samplingOf(cur.entry) : {};
+    await fixImages(j.messages || [], o.toPng);
+    let body = chatBody(j, cur && cur.entry, own), err = await pass(body);
+    // image acceptée d'après son en-tête mais abîmée : toutes sont revérifiées et réencodées, puis un seul nouvel essai
+    if (err && /failed to (load|decode).*(image|audio)/i.test(err.error)) { await fixImages(j.messages, o.toPng, true); body = chatBody(j, cur && cur.entry, own); err = await pass(body); }
     if (err) return send(res, err.status, { error: err.error });
     // réflexion sans réponse (fréquent chez les petits modèles après le résultat d'un outil) :
     // la réponse est demandée aussitôt sans réflexion et ajoutée au même message
@@ -588,7 +637,8 @@ Start-Sleep -Seconds 10 }`;
       const note = { role: 'user', content: `[NyroxDebrid] Voici ta réflexion, tu n'as pas encore répondu :\n\n${thinking.slice(-8000)}\n\nDonne maintenant ta réponse (ou appelle l'outil nécessaire), en suivant cette réflexion.` };
       await pass({ ...body, messages: [...body.messages, note], chat_template_kwargs: { ...(body.chat_template_kwargs || {}), enable_thinking: false } });
     }
-    const tool_calls = calls.filter(Boolean).map(c => { let a; try { a = JSON.parse(c.args || '{}'); } catch { a = { brut: c.args }; } return { function: { name: c.name, arguments: a } }; });
+    const required = (name) => { const t = (j.tools || []).find(t => t.function.name === name); return (t && t.function.parameters && t.function.parameters.required) || []; };
+    const tool_calls = calls.filter(Boolean).map(c => ({ function: { name: c.name, arguments: parseArgs(c.args, required(c.name), cut) } }));
     const fin = { message: { role: 'assistant', content: stream ? '' : content, ...(stream ? {} : { thinking }), ...(tool_calls.length ? { tool_calls } : {}) }, done: true, done_reason: 'stop',
       prompt_eval_count: usage ? usage.prompt_tokens : 0, eval_count: usage ? usage.completion_tokens : 0 };
     if (stream) { line(fin); res.end(); } else send(res, 200, { model: j.model, ...fin });
@@ -737,6 +787,7 @@ Start-Sleep -Seconds 10 }`;
     unload: () => { const had = !!cur; stopProc(); return had; },
     installed: () => fs.existsSync(EXE()),
     version: () => { try { return fs.readFileSync(path.join(o.llamaDir, 'version.txt'), 'utf8').trim(); } catch { return ''; } },
+    pid: () => cur && cur.proc.pid,
     loaded: () => cur && { name: cur.name, ctx: cur.ctx, ramCap: cur.ramCap },
     catalog, find,
     checkSplit: async (name) => { const e = find(name); return e ? tensorOk(e).catch(() => false) : false; },
@@ -774,3 +825,4 @@ module.exports.install = async function installLlama(dir, { nvidia = true, onPro
   fs.renameSync(tmp, dir);
   return rel.tag_name;
 };
+module.exports._test = { parseArgs, fixImages }; // tests/conversation.test.js
