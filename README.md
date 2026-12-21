@@ -1,31 +1,67 @@
 # NyroxDebrid
 
-A Windows app to run **AI models locally**, right on your own computer.
-NyroxDebrid works with **"abliterated"** and **"uncensored"** models.
+**A local AI assistant for Windows that can actually use your PC.**
+
+NyroxDebrid runs AI models on your own computer and gives them tools: read and write files, run commands, search the Web,
+work with your documents, look at the screen, remember what matters. You stay in control through permissions. No account,
+no telemetry, no cloud AI service.
 
 > ⚠️ **Vibe-coded project**: the code was written with the help of an AI, then reviewed and checked by a
 > human. It may still contain bugs or issues. Keep backups of your important data.
 
-> 🌐 **Language**: the interface is in **English** by default, and also available in **French**
-> (Settings → "Language / Langue").
+> 🌐 The interface is in **English** by default, and also available in **French** (Settings → "Language / Langue").
 
-## Features
-- Chat with AI models running on your PC ([llama.cpp](https://github.com/ggml-org/llama.cpp) engine, CUDA or Vulkan).
-- GGUF model library (Hugging Face): search, download, rename, move, delete.
-- Automatic tuning for your hardware: split across several graphics cards and system RAM.
-- Conversation memory with automatic summaries when the context fills up.
-- Reads documents (PDF, etc.) and images (vision models).
-- AI tools on your computer, with permission requests and safety guards.
-- **Tools** button: optional free tools downloaded on request, e.g. **image generation** with FLUX.1 schnell or
-  Stable Diffusion XL ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) engine) — no account needed.
-- **iPhone companion**: use NyroxDebrid from your iPhone over HTTPS through [Tailscale](https://tailscale.com) (free for
-  personal use; Tailscale installed and signed in on the PC and the iPhone, "HTTPS Certificates" enabled in its console).
-- Web search by the AI (DuckDuckGo), built-in terminal, 7 themes, Discord Rich Presence (off by default).
+## What it does
+
+### 🤖 An assistant that acts on your PC
+- Runs PowerShell commands, creates and edits files, finds files and searches inside them, step by step until the task is done.
+- Takes a screenshot of a window or the screen to see what you see.
+- Four permission modes: *Ask every time*, *Accept edits*, *Plan* (changes nothing) and *Unrestricted*.
+- Adjustable thinking level, up to *Expert*, where the AI tests its work and reviews its own answer.
+- Built-in terminal, and ephemeral sessions that are forgotten when closed.
+
+### ⚡ Tuned for your hardware, including several graphics cards
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) engine: CUDA for NVIDIA, Vulkan for AMD and Intel.
+- **Multi-GPU**: a model is spread across your graphics cards, then system RAM. NyroxDebrid measures whether using every
+  card or only the fastest one is quicker, and keeps the best settings for each model.
+- The memory given to the engine adapts continuously, so your other apps keep room to run.
+- Live performance panel: speed, memory, temperature and load of each card.
+
+### 🧠 Persistent memory and long conversations
+- **Long-term memory**: preferences, project facts and mistakes to avoid, kept from one session to the next. You approve
+  every note, and can edit or delete them.
+- **Context management**: when a conversation gets long, its oldest part is summarized automatically. Your current request is
+  kept word for word.
+
+### 📄 Documents, images and the Web
+- Reads PDF, Word, Excel, PowerPoint, CSV and text files, scanned pages, and images (with a vision model).
+- Web search (DuckDuckGo) and page reading, without an account or API key.
+- Optional **image generation** with FLUX.1 schnell or Stable Diffusion XL, downloaded on request from the **Tools** button.
+
+### 📱 iPhone companion
+- Continue the same sessions from your iPhone, in sync with the PC.
+- Encrypted HTTPS connection through your own private [Tailscale](https://tailscale.com) network (free for personal use, needed
+  on both the PC and the iPhone).
+
+### 📚 The models you want
+- Built-in library: search, download, move and delete GGUF models from Hugging Face and the Ollama catalog.
+- Also compatible with "abliterated" and "uncensored" models.
+
+## Security
+Letting an AI use a PC carries real risks. NyroxDebrid has **built-in security safeguards**, enforced by its code rather than
+by the AI's goodwill:
+- **Permission controls** — sensitive actions ask every time, even in Unrestricted mode.
+- **Protected system paths** — Windows, Program Files and other system areas can't be changed without your approval.
+- **Additional safeguards for AI-driven PC operations** — scripts written by the AI are checked, and Windows refuses to let
+  them stop NyroxDebrid.
+
+**These safeguards reduce risk, they don't make it zero**: your personal files can still be changed in Unrestricted mode, and
+no filter catches everything. See **[SECURITY.md](SECURITY.md)** for how they work, their limits and our recommendations.
 
 ## Screenshots
-| Home | Model library (abliterated / uncensored) |
+| Home | Model library |
 |---|---|
-| ![Home](docs/screenshots/welcome.png) | ![Model library](docs/screenshots/library-abliterated.png) |
+| ![Home](docs/screenshots/welcome.png) | ![Model library](docs/screenshots/library.png) |
 | **Tools (image generation)** | **Settings** |
 | ![Tools](docs/screenshots/tools.png) | ![Settings](docs/screenshots/settings.png) |
 
@@ -81,7 +117,6 @@ NyroxDebrid works with **"abliterated"** and **"uncensored"** models.
   [MENTIONS-LEGALES.txt](MENTIONS-LEGALES.txt) (marked, DOMPurify, highlight.js, xterm.js, pdf.js, node-pty…).
 - **Downloaded only if you ask**: AI models (Hugging Face), image tools from the **Tools** button
   ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), FLUX.1 schnell, Stable Diffusion XL).
-- No account, no telemetry, no cloud AI service.
 
 ## Build from source
 Requirements: Windows 10/11 64-bit, [Node.js](https://nodejs.org) 20 or later (npm included), Git.
@@ -89,7 +124,7 @@ Requirements: Windows 10/11 64-bit, [Node.js](https://nodejs.org) 20 or later (n
 npm install        # installs Electron and the libraries listed in package.json
 npm start          # runs the app in development mode
 npm run setup      # builds the Windows installer into ..\installateur\
-node tests/securite.test.js   # safety checks (junctions, masked commands, guest restrictions)
+node tests/gardes.test.js   # safety checks (see SECURITY.md for the others)
 ```
 - `npm run setup` regenerates `MENTIONS-LEGALES.txt`, builds the app, then the installer. If llama.cpp builds are
   present in `..\cache-construction\llama-cuda` / `llama-vulkan`, they are embedded; otherwise the app downloads
