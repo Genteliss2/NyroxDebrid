@@ -7,6 +7,8 @@ All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch =
 - Automatic conversation summaries no longer run over and over. In a simulated session with large files (32k context),
   28 summaries for 16 AI calls went down to 4, and tokens re-read for summaries from about 269,000 to 8,500. The current
   request is kept word for word, and a single tool result can no longer fill more than about a fifth of the context.
+- Generated images and screenshots disappeared when a session was reopened (they were saved, but removed from the display
+  before being decoded). They are shown again, including in existing sessions.
 - "Failed to load image or audio file": a file that isn't a real image (a web page saved as .jpg, a cut download) blocked
   the whole conversation. It is now replaced by a note for the AI; formats the engine can't read are converted to PNG.
 - Tool calls with a missing closing brace (for example image generation: "invalid JSON") are completed when every value is

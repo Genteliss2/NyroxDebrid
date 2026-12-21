@@ -2001,15 +2001,17 @@ function genPlaceholder(el) {
   el.after(box);
   return box;
 }
-function genShow(tab, m) {
+function genShow(tab, m, replay = false) {
   const card = tab.tools.get(m.tool_use_id), url = `data:${m.mime};base64,${m.data}`;
   let box = card && card.gen;
   if (!box) { box = h('div', 'gen-img'); groupBody(tab).appendChild(box); }
+  box.classList.remove('loading'); // tout de suite : la relecture d'une session retire les cadres encore « loading », avant que l'image soit décodée
+  if (replay) box.innerHTML = ''; // image déjà connue : ni lave ni long fondu
   const img = new Image(); img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
   img.onload = () => {
     // la lave continue dessous pendant que l'image se dévoile, puis elle est retirée
     const under = [...box.children]; if (under.length) { box.classList.add('reveal'); img.addEventListener('animationend', () => { under.forEach(x => x.remove()); box.classList.remove('reveal'); }, { once: true }); }
-    box.classList.remove('loading'); box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
+    box.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
     const save = h('a', 'gen-save'); save.appendChild(svg('dl')); save.title = 'Télécharger'; save.setAttribute('aria-label', 'Télécharger'); save.href = url; save.download = `${m.label ? 'capture' : 'image'}-${Date.now()}.${/jpe?g/.test(m.mime) ? 'jpg' : 'png'}`; // Windows demande où l'enregistrer
     box.append(img, save); box.classList.add('shown');
     scrollBottom(tab);
@@ -2502,7 +2504,7 @@ async function replayHistory(tab) {
   let boot = false; // vérification de démarrage silencieuse : masquée aussi à la relecture
   for (const it of r.items) {
     const msg = it.message;
-    if (it.type === 'image_shown') { if (!boot) genShow(tab, it); continue; } // image générée ou capture, gardée dans la session
+    if (it.type === 'image_shown') { if (!boot) genShow(tab, it, true); continue; } // image générée ou capture, gardée dans la session
     if (it.type === 'user') {
       const c = msg.content;
       const firstText = typeof c === 'string' ? c : ((c || []).find(b => b.type === 'text') || {}).text || '';
