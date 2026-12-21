@@ -2,6 +2,14 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.9] — 2026-12-21
+### Added
+- Click a generated image or a screenshot in the conversation to enlarge it (Enter also works).
+### Changed
+- Image generation: the lava lamp now uses the colors of the current theme (and follows a theme change live), its space
+  opens smoothly instead of popping up, and its edges melt lightly into the conversation. The finished image keeps its
+  normal edges.
+
 ## [2.5.7] — 2026-12-21
 ### Fixed
 - Automatic conversation summaries no longer run over and over. In a simulated session with large files (32k context),

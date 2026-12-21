@@ -1005,7 +1005,7 @@ function closeLightbox() {
 }
 LB.el.addEventListener('click', closeLightbox);
 document.addEventListener('click', (e) => {
-  const img = e.target.closest && e.target.closest('.msg.user .imgs img, .md img, .att img');
+  const img = e.target.closest && e.target.closest('.msg.user .imgs img, .md img, .att img, .gen-img img');
   if (!img || LB.open) return;
   e.preventDefault(); e.stopPropagation();
   openLightbox(img);
@@ -1953,7 +1953,7 @@ function createToolCard(tab, id, name, parentBody) {
   (parentBody || groupBody(tab)).appendChild(el);
   const card = { id, name, el, head, chev, sum, st, inSec, subSec, outSec, input: null, done: false };
   tab.tools.set(id, card);
-  if (name === 'generer_image') card.gen = genPlaceholder(el);
+  if (name === 'generer_image') card.gen = genPlaceholder(el, tab);
   scrollBottom(tab);
   return card;
 }
@@ -1963,25 +1963,36 @@ function createToolCard(tab, id, name, parentBody) {
 // Calculée sur une toute petite image agrandie (~100 px, 30 images/s) : la carte graphique reste libre pour la génération.
 function lavaLamp(box) {
   const cv = h('canvas', 'gen-lava'), g = cv.getContext('2d'), rnd = (x, y) => x + Math.random() * (y - x);
-  const css = getComputedStyle(document.documentElement);
-  const rgb = (v) => { g.fillStyle = '#000'; g.fillStyle = css.getPropertyValue(v).trim(); const s = g.fillStyle; return s[0] === '#' ? hexRgb(s) : [0, 0, 0]; };
-  // deux ou trois teintes du thème tirées au hasard : chaque génération a la sienne
-  const tints = ['--accent', '--accent-2', '--violet', '--teal', '--blue'].sort(() => Math.random() - .5).slice(0, 3).map(rgb), bg = tints[0].map(x => x * .13);
-  const drops = Array.from({ length: 9 }, () => ({ x: rnd(.12, .88), y: rnd(.05, 1), r: rnd(.055, .135), v: 0, heat: rnd(-1, 1), pace: rnd(.6, 1.4), sway: rnd(0, 6.3), c: tints[Math.floor(Math.random() * tints.length)] }));
+  // Couleurs du thème en cours, relues chaque seconde (thème ou couleur d'accent changés pendant la génération) : l'accent, sa
+  // version claire, sa version profonde, et la teinte des panneaux quand le thème en a une (violet pour Nébuleuse, bleu pour Océan…)
+  let tints = [], bg = [0, 0, 0], light = false, read = -1e9;
+  const theme = (now) => {
+    if (now - read < 1000) return; read = now;
+    const css = getComputedStyle(document.documentElement);
+    const rgb = (v) => { g.fillStyle = '#000'; g.fillStyle = css.getPropertyValue(v).trim(); const s = g.fillStyle; if (s[0] === '#') return hexRgb(s); return (s.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
+    const a = rgb('--accent'), p = rgb('--panel-3'), top = Math.max(...p), low = Math.min(...p);
+    bg = rgb('--bg'); light = bg[0] + bg[1] + bg[2] > 380;
+    const deep = a.map((x, i) => light ? x + (bg[i] - x) * .45 : x * .55), hue = p.map(x => (x - low * .8) / (top - low * .8 || 1) * 190);
+    tints = [a, rgb('--accent-2'), deep, top - low > top * .35 ? hue : a];
+  };
+  // réparties sur toute la largeur, et chaque teinte du thème toujours présente ; tout le reste est au hasard
+  const x0 = Math.random(), c0 = Math.floor(Math.random() * 4);
+  const drops = Array.from({ length: 9 }, (_, i) => ({ x: .14 + .72 * ((x0 + i * .618) % 1), y: rnd(.05, 1), r: rnd(.055, .135), v: 0, heat: rnd(-1, 1), pace: rnd(.6, 1.4), sway: rnd(0, 6.3), c: (c0 + i) % 4 }));
   let W = 0, H = 0, px = null, last = 0, seen = false;
   const step = (dt, t) => { for (const d of drops) {
     d.heat = Math.max(-1, Math.min(1, d.heat + dt * d.pace * (d.y > .82 ? .55 : d.y < .18 ? -.55 : 0)));
     d.v += dt * (-d.heat * .11 * d.pace - d.v * .8);
     d.y = Math.max(-.04, Math.min(1.04, d.y + d.v * dt)); d.x = Math.max(.06, Math.min(.94, d.x + Math.sin(t * .23 * d.pace + d.sway) * .018 * dt));
   } };
-  const draw = () => {
+  const draw = (now = 0) => {
+    theme(now);
     const k = (box.clientHeight / box.clientWidth) || 1, w = 100, hh = Math.max(40, Math.min(200, Math.round(100 * k)));
     if (w !== W || hh !== H) { W = cv.width = w; H = cv.height = hh; px = g.createImageData(W, H); }
     for (let j = 0, p = 0; j < H; j++) for (let i = 0; i < W; i++, p += 4) {
       const x = i / W, y = j / H; let f = 0, s = 1e-9, r = 0, gr = 0, bl = 0;
-      for (const d of drops) { const dx = x - d.x, dy = (y - d.y) * k, q = d.r * d.r / (dx * dx + dy * dy + .0004), q2 = q * q; f += q; s += q2; r += q2 * d.c[0]; gr += q2 * d.c[1]; bl += q2 * d.c[2]; }
+      for (const d of drops) { const dx = x - d.x, dy = (y - d.y) * k, q = d.r * d.r / (dx * dx + dy * dy + .0004), q2 = q * q; f += q; s += q2; const c = tints[d.c]; r += q2 * c[0]; gr += q2 * c[1]; bl += q2 * c[2]; }
       let e = Math.max(0, Math.min(1, (f - .82) / .36)); e = e * e * (3 - 2 * e); // bord doux de la bulle
-      const glow = Math.min(.34, f * .3), lit = .78 + .3 * (1 - y), m = e + (1 - e) * glow; // lueur autour, plus claire vers le haut
+      const glow = Math.min(.09, f * f * .12), lit = light ? 1 : .78 + .3 * (1 - y), m = e + (1 - e) * glow; // lueur très légère autour, plus claire vers le haut
       px.data[p] = bg[0] * (1 - m) + r / s * lit * m; px.data[p + 1] = bg[1] * (1 - m) + gr / s * lit * m; px.data[p + 2] = bg[2] * (1 - m) + bl / s * lit * m; px.data[p + 3] = 255;
     }
     g.putImageData(px, 0, 0);
@@ -1990,15 +2001,22 @@ function lavaLamp(box) {
     if (cv.isConnected) seen = true; else if (seen) return; // retirée de la page : arrêt
     requestAnimationFrame(loop);
     if (now - last < 32 || document.hidden || !box.clientWidth) return;
-    step(Math.min(.05, (now - last) / 1000), now / 1000); last = now; draw();
+    step(Math.min(.05, (now - last) / 1000), now / 1000); last = now; draw(now);
   };
   if (reducedMotion()) requestAnimationFrame(draw); else requestAnimationFrame(loop);
   return cv;
 }
-function genPlaceholder(el) {
+function genPlaceholder(el, tab) {
   const box = h('div', 'gen-img loading');
   box.append(lavaLamp(box), h('span', 'gen-label', 'Création de l’image…'));
   el.after(box);
+  // la place s'ouvre en douceur (hauteur + opacité) au lieu de surgir ; la discussion suit le mouvement
+  if (!reducedMotion()) requestAnimationFrame(() => {
+    const full = box.offsetHeight; if (!full) return;
+    const a = box.animate([{ height: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0 }, { opacity: .25, offset: .45 }, { height: full + 'px', opacity: 1 }], { duration: 1100, easing: 'cubic-bezier(.45, .05, .25, 1)' });
+    const follow = () => { if (tab.stick) tab.scroller.scrollTop = tab.scroller.scrollHeight; if (a.playState === 'running') requestAnimationFrame(follow); };
+    follow();
+  });
   return box;
 }
 function genShow(tab, m, replay = false) {
@@ -2007,7 +2025,8 @@ function genShow(tab, m, replay = false) {
   if (!box) { box = h('div', 'gen-img'); groupBody(tab).appendChild(box); }
   box.classList.remove('loading'); // tout de suite : la relecture d'une session retire les cadres encore « loading », avant que l'image soit décodée
   if (replay) box.innerHTML = ''; // image déjà connue : ni lave ni long fondu
-  const img = new Image(); img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
+  const img = new Image(); img.tabIndex = 0; img.onkeydown = (e) => { if (e.key === 'Enter' && !LB.open) openLightbox(img); }; // clic ou Entrée : agrandir
+  img.alt = m.label ? 'Capture d’écran' : 'Image générée'; // capture d'écran : pas d'aperçu, l'image arrive tout de suite
   img.onload = () => {
     // la lave continue dessous pendant que l'image se dévoile, puis elle est retirée
     const under = [...box.children]; if (under.length) { box.classList.add('reveal'); img.addEventListener('animationend', () => { under.forEach(x => x.remove()); box.classList.remove('reveal'); }, { once: true }); }
