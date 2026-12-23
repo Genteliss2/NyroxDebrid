@@ -2,6 +2,16 @@
 
 All notable changes to NyroxDebrid. Versions follow `major.minor.patch`: patch = fixes, minor = new features.
 
+## [2.5.10] — 2026-12-22
+### Fixed
+- The download progress bar in the conversation now shows up for downloads made by the AI, whatever the method:
+  PowerShell (Invoke-WebRequest, BITS, WebClient), curl or wget with any options, winget, pip, git clone, or a web browser
+  opened by the AI. Instead of guessing the destination from the command, NyroxDebrid follows the files that actually grow
+  (working folder, Downloads, Desktop and any folder named in the command, with $env:, %VAR% and $HOME understood).
+- Downloads that keep going after the command ends (background job, Start-Process, browser) are followed to the real end
+  (".crdownload" and ".part" files are recognized) instead of being shown as finished right away.
+- No more empty progress bar for small web requests.
+
 ## [2.5.9] — 2026-12-21
 ### Added
 - Click a generated image or a screenshot in the conversation to enlarge it (Enter also works).

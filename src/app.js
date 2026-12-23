@@ -2052,7 +2052,8 @@ const fmtB = (n) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' Go' : n >= 1e6 ? (n / 1e
 // barre d'avancement d'un téléchargement (événements tool_progress envoyés par le moteur)
 function toolProgress(tab, m) {
   const card = tab.tools.get(m.tool_use_id);
-  if (!card || card.done) return;
+  // bg : le téléchargement continue après la fin de la commande (arrière-plan, navigateur)
+  if (!card || (card.done && !m.bg && !m.done)) return;
   if (!card.prog) {
     const wrap = h('div', 'tool-prog indet');
     const bar = h('div', 'tool-prog-bar'), fill = h('i');
@@ -2065,6 +2066,7 @@ function toolProgress(tab, m) {
     scrollBottom(tab);
   }
   const p = card.prog; p.last = m;
+  if (m.done) { finishProg(p, false); return; }
   const sized = m.bytes != null ? (m.total ? `${fmtB(m.bytes)} / ${fmtB(m.total)}` : `${fmtB(m.bytes)} téléchargés`) : '';
   if (m.percent != null) {
     p.wrap.classList.remove('indet');
@@ -2075,6 +2077,13 @@ function toolProgress(tab, m) {
     p.left.textContent = sized || 'Téléchargement en cours…';
   }
   p.right.textContent = m.speed ? `${fmtB(m.speed)}/s` : '';
+}
+function finishProg(p, isErr) {
+  const b = p.last && (p.last.total || p.last.bytes);
+  p.wrap.classList.remove('indet'); p.wrap.classList.add(isErr ? 'err' : 'done');
+  if (!isErr) p.fill.style.transform = 'scaleX(1)';
+  p.left.textContent = isErr ? 'Téléchargement échoué' : 'Téléchargement terminé' + (b ? ` · ${fmtB(b)}` : '');
+  p.right.textContent = '';
 }
 function resultText(block) {
   const c = block.content;
@@ -2089,13 +2098,7 @@ function setToolResult(tab, card, block, structured) {
   if (isErr && card.gen) { card.gen.remove(); card.gen = null; }
   card.el.classList.add(isErr ? 'err' : 'ok');
   card.st.innerHTML = ''; card.st.appendChild(svg(isErr ? 'x' : 'check'));
-  if (card.prog) {
-    const p = card.prog, b = p.last && (p.last.total || p.last.bytes);
-    p.wrap.classList.remove('indet'); p.wrap.classList.add(isErr ? 'err' : 'done');
-    if (!isErr) p.fill.style.transform = 'scaleX(1)';
-    p.left.textContent = isErr ? 'Téléchargement échoué' : 'Téléchargement terminé' + (b ? ` · ${fmtB(b)}` : '');
-    p.right.textContent = '';
-  }
+  if (card.prog && !(card.prog.last && card.prog.last.bg)) finishProg(card.prog, isErr); // en arrière-plan : fini plus tard (done)
   const text = resultText(block);
   // téléphone : le fichier créé ou modifié par l'IA peut être téléchargé
   if (!isErr && api.downloadFile && ['Write', 'Edit'].includes(card.name) && card.input && card.input.file_path) {

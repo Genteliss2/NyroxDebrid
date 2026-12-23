@@ -7,6 +7,7 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
@@ -282,9 +283,16 @@ function runPowerShell(command, cwd, timeout, signal, onData) {
 }
 
 // ---------- Suivi des téléchargements (barre d'avancement dans la carte de l'outil) ----------
-const DL_CMD = /\b(Invoke-WebRequest|iwr|curl(\.exe)?|wget|Start-BitsTransfer|DownloadFile(Async)?|aria2c|huggingface-cli\s+download|hf\s+download)\b/i;
-const DL_OUT = /-OutFile\b|-Destination\b|\s-o\s|--output\b|--dir\b|DownloadFile|aria2c|huggingface-cli|hf\s+download|Start-BitsTransfer/i;
-const isDownload = (cmd) => DL_CMD.test(cmd) && DL_OUT.test(cmd);
+// On ne devine plus la destination dans le texte de la commande : on regarde les fichiers qui grossissent pendant
+// la commande (dossier de travail, Téléchargements, Bureau, chemins cités — TEMP seulement s'il est cité : trop d'activité d'autres programmes), et on continue après la commande
+// tant que le téléchargement avance (Start-Process, tâche de fond, navigateur).
+const DL_HINT = /https?:\/\/|\b(Invoke-WebRequest|iwr|Invoke-RestMethod|irm|curl(\.exe)?|wget|Start-BitsTransfer|bitsadmin|certutil|DownloadFile(Async)?|WebClient|aria2c|huggingface-cli|hf\s+download|winget|choco|scoop|pip3?|npm|pnpm|yarn|git\s+clone|yt-dlp)\b/i;
+const isDownload = (cmd) => DL_HINT.test(cmd);
+const PARTIAL = /\.(crdownload|part|partial|download)$/i; // navigateurs (Chrome/Edge/Brave, Firefox…) et téléchargeurs
+const DL_MIN = 64 * 1024;        // en dessous : simple requête, pas de barre
+const DL_IDLE = 15000;           // après la commande : fini quand plus rien ne grossit depuis 15 s
+const DL_STALL = 120000;         // … ou 2 min sans progrès malgré un fichier partiel (téléchargement en pause)
+const DL_MAX = 2 * 3600 * 1000;  // suivi en arrière-plan : 2 h au plus
 
 // taille annoncée par le serveur (HEAD, sinon GET sur le premier octet)
 async function remoteSize(url) {
@@ -303,66 +311,99 @@ async function remoteSize(url) {
   return 0;
 }
 
-// taille d'un fichier, ou d'un dossier (plafonné à 5000 fichiers : au-delà, le dossier n'est pas suivi)
-function sizeOf(p) {
-  let st; try { st = fs.statSync(p); } catch { return 0; }
-  if (!st.isDirectory()) return st.size;
-  let total = 0, n = 0;
-  const stack = [p];
-  while (stack.length) {
-    const d = stack.pop();
-    let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; }
-    for (const e of ents) {
-      if (++n > 5000) return -1;
-      const f = path.join(d, e.name);
-      if (e.isDirectory()) stack.push(f);
-      else { try { total += fs.statSync(f).size; } catch {} }
-    }
-  }
-  return total;
-}
-
-// Renvoie { onData, stop } ; emit({ percent, bytes, total, speed }) est appelé toutes les 500 ms quand ça change.
-function downloadWatch(command, cwd, emit) {
-  if (!isDownload(command)) return null;
+// chemins absolus cités dans la commande, variables comprises ($x = '…', $env:X, %X%, $HOME, ~)
+function commandPaths(command, cwd) {
   const vars = {};
   for (const m of command.matchAll(/\$(\w+)\s*=\s*(?:'([^']*)'|"([^"]*)")/g)) vars[m[1].toLowerCase()] = m[2] ?? m[3];
-  const sub = (s) => s.replace(/\$\{?(\w+)\}?/g, (a, v) => vars[v.toLowerCase()] ?? a);
-  const files = new Set(), dirs = new Set();
-  const add = (p, set) => { if (!p) return; p = sub(p); if (/\$|^https?:/i.test(p)) return; set.add(path.resolve(cwd, p)); };
-  const OUT = /(?:-OutFile|-Destination|--output|--dir|\s-o)(?:\s+|=)(?:'([^']+)'|"([^"]+)"|([^\s'";|)]+))/gi;
-  for (const m of command.matchAll(OUT)) add(m[1] || m[2] || m[3], /--dir/i.test(m[0]) ? dirs : files);
-  for (const m of command.matchAll(/DownloadFile(?:Async)?\(\s*[^,]+,\s*(?:'([^']+)'|"([^"]+)"|(\$\w+))/gi)) add(m[1] || m[2] || m[3], files);
-  // dossiers de destination donnés par variable ($dir = "C:\...") : on suit ce qui s'y ajoute
-  for (const v of Object.values(vars)) if (/^[a-z]:\\/i.test(v) && !files.has(path.resolve(v))) dirs.add(path.resolve(v));
-  const base = new Map([...dirs].map(d => [d, Math.max(0, sizeOf(d))]));
+  const env = (k) => { const e = Object.keys(process.env).find(x => x.toLowerCase() === k.toLowerCase()); return e ? process.env[e] : null; };
+  const sub = (s) => s
+    .replace(/\$env:(\w+)/gi, (a, v) => env(v) ?? a)
+    .replace(/%(\w+)%/g, (a, v) => env(v) ?? a)
+    .replace(/\$\{?home\}?|^~(?=[\\/]|$)/gi, os.homedir())
+    .replace(/\$\{?(\w+)\}?/g, (a, v) => vars[v.toLowerCase()] ?? a);
+  const out = new Set();
+  const txt = sub(command);
+  for (const m of txt.matchAll(/(?:'([a-z]:\\[^']*)'|"([a-z]:\\[^"]*)"|\b([a-z]:\\[^\s'";|)]*))/gi)) {
+    let p = (m[1] || m[2] || m[3] || '').replace(/[\\/]+$/, '');
+    if (!p || /\$/.test(p)) continue;
+    p = path.resolve(cwd, p);
+    // un fichier cité (même pas encore créé) : on surveille son dossier
+    try { out.add(fs.statSync(p).isDirectory() ? p : path.dirname(p)); } catch { out.add(path.dirname(p)); }
+  }
+  return out;
+}
 
-  let total = 0, outPct = null, outAt = 0, last = '', prev = null, speed = 0;
+// Renvoie { onData, stop } ; emit({ percent, bytes, total, speed, bg?, done? }) est appelé quand ça change (500 ms).
+// stop() à la fin de la commande : si le téléchargement continue, le suivi continue (bg: true) puis envoie done: true.
+function downloadWatch(command, cwd, emit) {
+  if (!isDownload(command)) return null;
+  const t0 = Date.now();
+  const launches = /\b(Start-Process|saps|start|explorer(\.exe)?|msedge|chrome|firefox|brave|opera)\b/i.test(command); // navigateur ou programme lancé : il télécharge après la commande
+  const dirs = new Set([cwd, path.join(os.homedir(), 'Downloads'), ...(DESKTOP ? [DESKTOP] : []), ...commandPaths(command, cwd)]);
+  const base = new Map(), size = new Map(), dirty = new Set();
+  const watchers = [];
+  // dossier personnel ou racine d'un disque : trop vaste (AppData écrit sans arrêt), seuls les sous-dossiers précis comptent
+  for (const d of [...dirs]) if (d.toLowerCase() === os.homedir().toLowerCase() || path.parse(d).root.toLowerCase() === d.toLowerCase() + (d.endsWith(path.sep) ? '' : path.sep)) dirs.delete(d);
+  for (const d of [...dirs].filter(d => fs.existsSync(d))) {
+    // un dossier déjà inclus dans un autre surveillé n'est pas surveillé deux fois
+    if ([...dirs].some(o => o !== d && fs.existsSync(o) && d.toLowerCase().startsWith(o.toLowerCase() + path.sep))) continue;
+    try {
+      const w = fs.watch(d, { recursive: true }, (_ev, name) => { if (name && size.size + dirty.size < 3000) dirty.add(path.join(d, String(name))); });
+      w.on('error', () => {}); watchers.push(w);
+    } catch {}
+  }
+  if (!watchers.length) return null;
+
+  let total = 0, outPct = null, outAt = 0, last = '', prev = null, speed = 0, grewAt = 0, bytes = 0, shown = false, bg = false, timer = null;
   const urls = [...new Set(command.match(/https?:\/\/[^\s'"`)<>]+/g) || [])].slice(0, 20);
   if (urls.length) Promise.all(urls.map(remoteSize)).then(s => { if (s.every(n => n > 0)) total = s.reduce((a, b) => a + b, 0); });
 
   const onData = (d) => {
-    // pourcentage affiché par l'outil lui-même (aria2c, curl -#, pip…)
+    // pourcentage affiché par l'outil lui-même (aria2c, curl -#, pip, wget…)
     const all = String(d).match(/(\d{1,3}(?:[.,]\d+)?)\s?%/g);
     if (all) { const p = parseFloat(all[all.length - 1].replace(',', '.')); if (p >= 0 && p <= 100) { outPct = p; outAt = Date.now(); } }
   };
-  const tick = () => {
-    let bytes = 0, known = false;
-    for (const f of files) { const s = sizeOf(f); if (s > 0) { bytes += s; known = true; } }
-    for (const [d, b0] of base) { const s = sizeOf(d); if (s < 0) { base.delete(d); continue; } if (s > b0) { bytes += s - b0; known = true; } }
+  const partialLeft = () => [...size.keys()].some(f => PARTIAL.test(f));
+  const tick = (final) => {
+    for (const f of dirty) {
+      dirty.delete(f);
+      let st; try { st = fs.statSync(f); } catch { size.delete(f); continue; } // supprimé ou renommé (.crdownload → fichier final)
+      if (st.isDirectory()) continue;
+      // fichier déjà là avant la commande : seule sa croissance compte (un renommage garde sa date de création)
+      if (!base.has(f)) base.set(f, st.birthtimeMs >= t0 - 2000 ? 0 : st.size);
+      size.set(f, st.size);
+    }
+    let b = 0; for (const [f, s] of size) b += Math.max(0, s - (base.get(f) || 0));
     const now = Date.now();
-    if (known && prev) { const inst = Math.max(0, (bytes - prev.bytes) * 1000 / (now - prev.at)); speed = speed ? speed * 0.7 + inst * 0.3 : inst; }
-    if (known) prev = { bytes, at: now };
+    if (b > bytes) grewAt = now;
+    if (prev && now > prev.at) { const inst = Math.max(0, (b - prev.bytes) * 1000 / (now - prev.at)); speed = speed ? speed * 0.7 + inst * 0.3 : inst; }
+    prev = { bytes: b, at: now }; bytes = b;
+    if (!shown && bytes < DL_MIN && outPct == null) return; // rien de téléchargé : aucune barre
+    shown = true;
     let percent = null;
     if (outPct != null && now - outAt < 15000) percent = outPct;
-    else if (known && total) percent = Math.min(100, bytes * 100 / total);
-    const state = { percent: percent == null ? null : Math.round(percent * 10) / 10, bytes: known ? bytes : null, total: total || null, speed: known ? Math.round(speed) : null };
+    else if (bytes && total) percent = Math.min(100, bytes * 100 / total);
+    const state = { percent: percent == null ? null : Math.round(percent * 10) / 10, bytes: bytes || null, total: total || null, speed: bytes ? Math.round(speed) : null, ...(bg ? { bg: true } : {}), ...(final ? { done: true } : {}) };
     const key = JSON.stringify(state);
     if (key !== last) { last = key; emit(state); }
   };
-  emit({ percent: null, bytes: null, total: null, speed: null });
-  const timer = setInterval(tick, 500);
-  return { onData, stop: () => { clearInterval(timer); tick(); } };
+  const close = () => { clearInterval(timer); for (const w of watchers) { try { w.close(); } catch {} } };
+  timer = setInterval(() => {
+    tick(false);
+    if (!bg) return;
+    const idle = Date.now() - grewAt;
+    if ((idle > DL_IDLE && !partialLeft()) || idle > DL_STALL || Date.now() - t0 > DL_MAX) { close(); if (shown) tick(true); }
+  }, 500);
+  return {
+    onData,
+    stop: () => {
+      tick(false);
+      // la commande est finie mais le fichier grossit encore (arrière-plan, navigateur) : on continue le suivi
+      if (shown && (Date.now() - grewAt < 3000 || partialLeft())) { bg = true; tick(false); return; }
+      if (!shown && launches) { bg = true; grewAt = Date.now(); return; } // le téléchargement peut commencer juste après
+      close(); if (shown) tick(true);
+    },
+  };
 }
 
 // ---------- Conversion du format de l'interface vers celui du moteur (format de type Ollama) ----------
@@ -981,4 +1022,4 @@ class Moteur extends EventEmitter {
   }
 }
 
-module.exports = { Moteur, TOOLS, insideDir, setDesktop, _test: { protectedPath, OPAQUE, guestMode, commandDanger, commandAsk, killsBlind, fixDesktop, setDesktop } }; // _test : tests/securite.test.js
+module.exports = { Moteur, TOOLS, insideDir, setDesktop, _test: { protectedPath, OPAQUE, guestMode, commandDanger, commandAsk, killsBlind, fixDesktop, setDesktop, downloadWatch, isDownload, commandPaths } }; // _test : tests/securite.test.js
